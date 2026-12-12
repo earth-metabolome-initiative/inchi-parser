@@ -10,11 +10,12 @@ use molecular_formulas::{InChIFormula, MolecularFormula};
 
 use crate::errors::Error;
 
-/// Returns how many atoms the layers number in one component, the heavy atoms
-/// or, in a component without heavy atoms, every atom.
+/// Returns how many atoms the layers number in one component from its
+/// formula: the heavy atoms, or a single atom in a component made of
+/// hydrogen alone, which InChI writes as one hydrogen carrying the others
+/// (H2 is `/h1H`).
 pub(crate) fn numbered_atoms(subformula: &InChIFormula) -> usize {
-    let heavy_atoms = subformula.number_of_non_hydrogens();
-    if heavy_atoms == 0 { subformula.number_of_elements() } else { heavy_atoms }
+    subformula.number_of_non_hydrogens().max(1)
 }
 
 /// Checks the 1-based atom number `index`, read in `layer`, against the
