@@ -36,6 +36,27 @@ impl StereochemistryLayer {
         }
         Ok(())
     }
+
+    /// Consumes the `/b`, `/t`, `/m` and `/s` sublayers present at the start
+    /// of `input`, in that order, and returns `None` when none is present.
+    pub(crate) fn try_build(
+        input: &mut &str,
+        formula: &InChIFormula,
+    ) -> Result<Option<Self>, Error<u16>> {
+        let double_bond = DoubleBondSublayer::try_build_layer(input, formula)?;
+        let tetrahedral = TetrahedralSublayer::try_build_layer(input, formula)?;
+        let allene = AlleneSublayer::try_build_layer(input, ())?;
+        let stereo_info = StereoChemistryInformationSublayer::try_build_layer(input, ())?;
+
+        if double_bond.is_none()
+            && tetrahedral.is_none()
+            && allene.is_none()
+            && stereo_info.is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(StereochemistryLayer { double_bond, tetrahedral, allene, stereo_info }))
+    }
 }
 
 /// Parses a parity character (`+`, `-`, `?`) into a `StereoParity`.

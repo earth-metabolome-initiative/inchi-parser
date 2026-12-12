@@ -6,7 +6,10 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 use crate::{
     errors::Error,
     impls::check_atom_number,
-    inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
+    inchi::{
+        StereochemistryLayer,
+        isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
+    },
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
@@ -170,7 +173,7 @@ impl FromStrWithContext for IsotopeLayer {
         if s.is_empty() {
             let components =
                 vec![IsotopeComponent { atoms: Vec::new(), hydrogens: shared_hydrogens }];
-            return Ok(IsotopeLayer { components });
+            return Ok(IsotopeLayer { components, stereochemistry: None });
         }
 
         let mut subformulas = formula.subformulas();
@@ -214,18 +217,22 @@ impl FromStrWithContext for IsotopeLayer {
             });
         }
 
-        Ok(IsotopeLayer { components })
+        Ok(IsotopeLayer { components, stereochemistry: None })
     }
 }
 
 impl IsotopeLayer {
-    /// Checks every isotopic atom number against `numbered_atoms`, the atom
-    /// count of each component in formula order.
+    /// Checks every isotopic atom number, and those of the isotopic
+    /// stereochemistry, against `numbered_atoms`, the atom count of each
+    /// component in formula order.
     pub(crate) fn check_atom_numbers(&self, numbered_atoms: &[usize]) -> Result<(), Error<u16>> {
         for (component, &num_atoms) in self.components.iter().zip(numbered_atoms) {
             for atom in &component.atoms {
                 check_atom_number(Self::PREFIX, atom.atom_index + 1, num_atoms)?;
             }
+        }
+        if let Some(stereochemistry) = &self.stereochemistry {
+            stereochemistry.check_atom_numbers(numbered_atoms)?;
         }
         Ok(())
     }
@@ -257,9 +264,10 @@ impl PrefixFromStrWithContext for IsotopeLayer {
             None
         };
 
-        *input = remainder;
         let (formula, _) = context;
-        let layer = Self::from_str_with_context(i_segment, (formula, h_isotope_segment))?;
+        let mut layer = Self::from_str_with_context(i_segment, (formula, h_isotope_segment))?;
+        layer.stereochemistry = StereochemistryLayer::try_build(&mut remainder, formula)?;
+        *input = remainder;
         Ok(Some(layer))
     }
 }

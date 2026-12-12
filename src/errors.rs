@@ -54,9 +54,12 @@ pub enum Error<Idx> {
     /// Invalid stereochemistry value.
     #[error("Invalid stereo value: '{0}'")]
     InvalidStereoValue(char),
-    /// Unrecognized layer prefix character after the main layer
-    #[error("Unrecognized layer prefix: '{0}'")]
-    UnrecognizedLayerPrefix(char),
+    /// A layer is out of order, repeated or not part of a standard InChI
+    #[error("Layer '{0}' is out of order, repeated or not part of a standard InChI")]
+    UnexpectedLayer(char),
+    /// Two '/' follow each other or the InChI ends with '/'
+    #[error("Empty layer between two '/' or at the end")]
+    EmptyLayer,
     /// An atom number in the stereo or isotope layers exceeds the atom count
     /// of its component
     #[error("Atom {index} in the '{layer}' layer exceeds the component's {num_atoms} atoms")]
