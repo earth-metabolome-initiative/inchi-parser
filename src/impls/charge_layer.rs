@@ -81,25 +81,28 @@ impl FromStrWithContext for ChargeSubLayer {
                 };
 
             // Consume one subformula for the first occurrence.
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
+            subformulas.next().ok_or(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            })?;
 
             let charge = parse_charge(component_str)?;
 
             charges.push(charge);
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
+                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: context.number_of_mixtures(),
+                })?;
                 charges.push(charge);
             }
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            });
         }
 
         Ok(ChargeSubLayer { charges })
@@ -200,13 +203,13 @@ mod tests {
     fn test_component_count_mismatch_too_many() {
         // Formula has 1 component but charge layer has 2
         let err = parse("q+1;+2", "O").unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert_eq!(err, Error::ComponentCountMismatch { layer: 'q', formula_components: 1 });
     }
 
     #[test]
     fn test_component_count_mismatch_too_few() {
         // Formula has 2 components but charge layer has 1
         let err = parse("q+1", "O.Na").unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert_eq!(err, Error::ComponentCountMismatch { layer: 'q', formula_components: 2 });
     }
 }

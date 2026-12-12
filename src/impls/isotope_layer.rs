@@ -189,26 +189,29 @@ impl FromStrWithContext for IsotopeLayer {
                     (1u32, component_str)
                 };
 
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                formula.number_of_mixtures(),
-            ))?;
+            subformulas.next().ok_or(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: formula.number_of_mixtures(),
+            })?;
 
             let atoms = parse_atom_specs(component_str)?;
             let component = IsotopeComponent { atoms, hydrogens: shared_hydrogens.clone() };
 
             components.push(component.clone());
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    formula.number_of_mixtures(),
-                ))?;
+                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: formula.number_of_mixtures(),
+                })?;
                 components.push(component.clone());
             }
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                formula.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: formula.number_of_mixtures(),
+            });
         }
 
         Ok(IsotopeLayer { components })
@@ -409,14 +412,14 @@ mod tests {
     fn test_component_count_mismatch_too_many() {
         // Formula has 1 component but isotope layer has 2
         let err = parse("i1+1;2+1", None, "CH4").unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert_eq!(err, Error::ComponentCountMismatch { layer: 'i', formula_components: 1 });
     }
 
     #[test]
     fn test_component_count_mismatch_too_few() {
         // Formula has 2 components but isotope layer has 1
         let err = parse("i1+1", None, "CH4.C2H6").unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert_eq!(err, Error::ComponentCountMismatch { layer: 'i', formula_components: 2 });
     }
 
     #[test]

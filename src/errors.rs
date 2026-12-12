@@ -25,10 +25,17 @@ pub enum Error<Idx> {
     /// Wrong prefix for the layer/sublayer
     #[error("Wrong prefix for the layer")]
     WrongPrefix,
-    /// If the molecular formula contains a mixture but the atom connections
-    /// layer does not
-    #[error("Molecular formula contains {0} mixtures but atom connection layer does not match.")]
-    FormulaAndConnectionLayerMixtureMismatch(usize),
+    /// A layer lists a different number of components than the molecular
+    /// formula
+    #[error(
+        "The '{layer}' layer has a different number of components than the formula's {formula_components}"
+    )]
+    ComponentCountMismatch {
+        /// The prefix of the layer whose component count differs
+        layer: char,
+        /// The number of components in the molecular formula
+        formula_components: usize,
+    },
     /// Errors while tokenizing the atom connection layer
     #[error("Atom connection tokenization error: {0}")]
     AtomConnectionTokenError(#[from] AtomConnectionTokenError<Idx>),
@@ -67,7 +74,7 @@ pub enum Error<Idx> {
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AtomConnectionTokenError<Idx> {
     /// Numeric error
-    #[error("Atom index cannot be zero")]
+    #[error("Invalid atom index: {0}")]
     NumericError(#[from] NumericError),
     /// Invalid token encountered
     #[error("Invalid character encountered: '{0}'")]
@@ -149,8 +156,8 @@ pub enum InChIKeyError {
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 /// Errors that can occur while tokenizing the hydrogen layer.
 pub enum HydrogenLayerTokenError<Idx> {
-    /// Numeric error
-    #[error("Atom index cannot be zero")]
+    /// Numeric error in an atom index or a hydrogen count
+    #[error("Invalid number: {0}")]
     NumericError(#[from] NumericError),
     /// Invalid token encountered
     #[error("Invalid character encountered: '{0}'")]

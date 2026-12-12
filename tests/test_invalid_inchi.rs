@@ -206,8 +206,24 @@ fn test_formula_more_components_than_h_layer() {
     // Formula has 2 components (CH4.C2H6) but /h provides only 1.
     let inchi_str = "InChI=1S/CH4.C2H6/h1H";
     let result = inchi_str.parse::<InChI>();
-    assert!(
-        matches!(result, Err(Error::FormulaAndConnectionLayerMixtureMismatch(_))),
-        "Should error when formula has more components than /h layer: {result:?}"
+    assert_eq!(result, Err(Error::ComponentCountMismatch { layer: 'h', formula_components: 2 }));
+}
+
+#[test]
+fn test_charge_layer_with_more_components_than_formula_names_charge_layer() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/q+1;+1".parse::<InChI>();
+    assert_eq!(result, Err(Error::ComponentCountMismatch { layer: 'q', formula_components: 1 }));
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "The 'q' layer has a different number of components than the formula's 1"
+    );
+}
+
+#[test]
+fn test_atom_number_overflow_is_not_reported_as_zero() {
+    let error = "InChI=1S/CH4O/c1-70000".parse::<InChI>().unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Atom connection tokenization error: Invalid atom index: Positive overflow occurred during numeric operation."
     );
 }
