@@ -80,7 +80,8 @@ async fn ensure_pubchem_file(file_path: &Path) -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-/// Read and validate PubChem data from the CID-InChI-Key file.
+/// Read and validate PubChem data from the CID-InChI-Key file, checking that
+/// every parsed InChI displays as the same string.
 fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let file = File::open(file_path)?;
     let decoder = GzDecoder::new(file);
@@ -110,7 +111,15 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
         pb.inc(1);
 
         match compound.inchi.parse::<InChI>() {
-            Ok(_) => {}
+            Ok(inchi) => {
+                let displayed = inchi.to_string();
+                if displayed != compound.inchi {
+                    let entry = error_examples.entry(String::from("Display differs")).or_default();
+                    if entry.len() < 2 {
+                        entry.push(format!("{} displayed as {displayed}", compound.inchi));
+                    }
+                }
+            }
             Err(e) => {
                 let error_key = e.to_string();
                 let entry = error_examples.entry(error_key).or_default();
