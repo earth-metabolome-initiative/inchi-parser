@@ -212,6 +212,12 @@ fn test_isotopic_stereo_layer_is_parsed() {
 }
 
 #[test]
+fn test_same_as_main_abbreviation_is_isotopic_only() {
+    let result = "InChI=1S/C3H7NO2/c1-2(4)3(5)6/h2H,4H2,1H3,(H,5,6)/tm".parse::<InChI>();
+    assert_eq!(result, Err(Error::InvalidStereoValue('m')));
+}
+
+#[test]
 fn test_repeated_hydrogen_layer() {
     let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/h3H".parse::<InChI>();
     assert_eq!(result, Err(Error::UnexpectedLayer('h')));

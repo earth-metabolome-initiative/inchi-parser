@@ -6,10 +6,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 use crate::{
     errors::Error,
     impls::check_atom_number,
-    inchi::{
-        StereochemistryLayer,
-        isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
-    },
+    inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
@@ -264,10 +261,9 @@ impl PrefixFromStrWithContext for IsotopeLayer {
             None
         };
 
-        let (formula, _) = context;
-        let mut layer = Self::from_str_with_context(i_segment, (formula, h_isotope_segment))?;
-        layer.stereochemistry = StereochemistryLayer::try_build(&mut remainder, formula)?;
         *input = remainder;
+        let (formula, _) = context;
+        let layer = Self::from_str_with_context(i_segment, (formula, h_isotope_segment))?;
         Ok(Some(layer))
     }
 }

@@ -80,7 +80,14 @@ fn parse_with_formula<V: Version>(s: &str) -> Result<InChI<V>, Error<u16>> {
     let charge = ChargeSubLayer::try_build_layer(&mut layer_remainder, formula)?;
     let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
     let stereochemistry = StereochemistryLayer::try_build(&mut layer_remainder, formula)?;
-    let isotope = IsotopeLayer::try_build_layer(&mut layer_remainder, (formula, None))?;
+    let mut isotope = IsotopeLayer::try_build_layer(&mut layer_remainder, (formula, None))?;
+    if let Some(isotope) = &mut isotope {
+        isotope.stereochemistry = StereochemistryLayer::try_build_isotopic(
+            &mut layer_remainder,
+            formula,
+            stereochemistry.as_ref(),
+        )?;
+    }
 
     reject_leftover(layer_remainder)?;
 
