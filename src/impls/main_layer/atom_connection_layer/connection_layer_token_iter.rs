@@ -44,6 +44,8 @@ impl<Idx: IndexLike> Display for ConnectionLayerToken<Idx> {
 pub(super) struct ConnectionLayerTokenIter<'a, Idx> {
     /// The peekable chars iterator
     tokens: ConnectionLayerSubTokenIter<'a, Idx>,
+    /// Whether no sub-token has been read yet
+    at_start: bool,
 }
 
 impl<Idx: IndexLike> Iterator for ConnectionLayerTokenIter<'_, Idx> {
@@ -53,6 +55,12 @@ impl<Idx: IndexLike> Iterator for ConnectionLayerTokenIter<'_, Idx> {
             Ok(sub_token) => sub_token,
             Err(e) => return Some(Err(e)),
         };
+        // A dash joins two atoms, so it cannot open a component.
+        if core::mem::replace(&mut self.at_start, false)
+            && matches!(token, ConnectionLayerSubToken::Dash)
+        {
+            return Some(Err(AtomConnectionTokenError::IllegalStartingToken(token)));
+        }
         Some(Ok(match token {
             ConnectionLayerSubToken::Index(atom_index) => ConnectionLayerToken::Atom(atom_index),
             // The dash can be ignored as we have already validated the illegal
@@ -101,6 +109,6 @@ impl<Idx: IndexLike> Iterator for ConnectionLayerTokenIter<'_, Idx> {
 
 impl<'a, Idx> From<core::iter::Peekable<Chars<'a>>> for ConnectionLayerTokenIter<'a, Idx> {
     fn from(value: core::iter::Peekable<Chars<'a>>) -> Self {
-        Self { tokens: ConnectionLayerSubTokenIter::from(value) }
+        Self { tokens: ConnectionLayerSubTokenIter::from(value), at_start: true }
     }
 }
