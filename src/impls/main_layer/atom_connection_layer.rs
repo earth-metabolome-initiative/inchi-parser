@@ -46,27 +46,38 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
                 1
             };
 
-            let Some(subformula) = subformulas.next() else {
+            let Some(mut subformula) = subformulas.next() else {
                 return Err(Error::ComponentCountMismatch {
                     layer: Self::PREFIX,
                     formula_components: context.number_of_mixtures(),
                 });
             };
 
-            let mg: GenericGraph<u16, SymmetricCSR2D<CSR2D<u16, u16, u16>>> =
-                MolecularGraph::from_str_with_context(molecular_graph_chars, &subformula)?;
-            molecular_graphs.push(mg.clone());
+            let mut graph: MolecularGraph<u16> =
+                MolecularGraph::from_str_with_context(molecular_graph_chars.clone(), &subformula)?;
 
+            // A repeated segment is parsed again for each component with a
+            // different formula, so that its atom numbers are checked against
+            // that component.
             for _ in 1..number_of_repetitions {
-                let Some(_) = subformulas.next() else {
+                let Some(next_subformula) = subformulas.next() else {
                     return Err(Error::ComponentCountMismatch {
                         layer: Self::PREFIX,
                         formula_components: context.number_of_mixtures(),
                     });
                 };
-
-                molecular_graphs.push(mg.clone());
+                let next = if next_subformula == subformula {
+                    graph.clone()
+                } else {
+                    MolecularGraph::from_str_with_context(
+                        molecular_graph_chars.clone(),
+                        &next_subformula,
+                    )?
+                };
+                molecular_graphs.push(core::mem::replace(&mut graph, next));
+                subformula = next_subformula;
             }
+            molecular_graphs.push(graph);
         }
 
         if subformulas.next().is_some() {
