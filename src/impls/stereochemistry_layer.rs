@@ -4,16 +4,39 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
-    impls::{check_atom_number, numbered_atoms},
+    impls::check_atom_number,
     inchi::stereochemistry_layer::{
         AlleneSublayer, DoubleBondStereo, DoubleBondSublayer, StereoChemistryInformationSublayer,
-        StereoParity, TetrahedralStereo, TetrahedralSublayer,
+        StereoParity, StereochemistryLayer, TetrahedralStereo, TetrahedralSublayer,
     },
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
     },
 };
+
+impl StereochemistryLayer {
+    /// Checks every atom number of the `/b` and `/t` sublayers against
+    /// `numbered_atoms`, the atom count of each component in formula order.
+    pub(crate) fn check_atom_numbers(&self, numbered_atoms: &[usize]) -> Result<(), Error<u16>> {
+        if let Some(double_bond) = &self.double_bond {
+            for (bonds, &num_atoms) in double_bond.components.iter().zip(numbered_atoms) {
+                for bond in bonds {
+                    check_atom_number(DoubleBondSublayer::PREFIX, bond.atom1 + 1, num_atoms)?;
+                    check_atom_number(DoubleBondSublayer::PREFIX, bond.atom2 + 1, num_atoms)?;
+                }
+            }
+        }
+        if let Some(tetrahedral) = &self.tetrahedral {
+            for (centers, &num_atoms) in tetrahedral.components.iter().zip(numbered_atoms) {
+                for center in centers {
+                    check_atom_number(TetrahedralSublayer::PREFIX, center.atom + 1, num_atoms)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Parses a parity character (`+`, `-`, `?`) into a `StereoParity`.
 fn parse_parity(c: char) -> Result<StereoParity, Error<u16>> {
@@ -118,10 +141,9 @@ impl FromStrWithContext for DoubleBondSublayer {
                     (1u32, component_str)
                 };
 
-            let subformula = subformulas.next().ok_or(
-                Error::FormulaAndConnectionLayerMixtureMismatch(context.number_of_mixtures()),
-            )?;
-            let num_atoms = numbered_atoms(&subformula);
+            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
+                context.number_of_mixtures(),
+            ))?;
 
             let bonds = if component_str.is_empty() {
                 Vec::new()
@@ -131,10 +153,6 @@ impl FromStrWithContext for DoubleBondSublayer {
                     .map(parse_double_bond_spec)
                     .collect::<Result<Vec<_>, _>>()?
             };
-            for bond in &bonds {
-                check_atom_number(Self::PREFIX, bond.atom1 + 1, num_atoms)?;
-                check_atom_number(Self::PREFIX, bond.atom2 + 1, num_atoms)?;
-            }
 
             components.push(bonds.clone());
             for _ in 1..reps {
@@ -185,10 +203,9 @@ impl FromStrWithContext for TetrahedralSublayer {
                     (1u32, component_str)
                 };
 
-            let subformula = subformulas.next().ok_or(
-                Error::FormulaAndConnectionLayerMixtureMismatch(context.number_of_mixtures()),
-            )?;
-            let num_atoms = numbered_atoms(&subformula);
+            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
+                context.number_of_mixtures(),
+            ))?;
 
             let centers = if component_str.is_empty() {
                 Vec::new()
@@ -198,9 +215,6 @@ impl FromStrWithContext for TetrahedralSublayer {
                     .map(parse_tetrahedral_spec)
                     .collect::<Result<Vec<_>, _>>()?
             };
-            for center in &centers {
-                check_atom_number(Self::PREFIX, center.atom + 1, num_atoms)?;
-            }
 
             components.push(centers.clone());
             for _ in 1..reps {

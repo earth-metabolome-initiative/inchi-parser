@@ -21,7 +21,8 @@ pub(super) trait FromConnectionLayer: Sized {
     /// # Arguments
     ///
     /// * `tokens` - A string slice representing the connection layer tokens.
-    /// * `num_atoms` - The number of atoms the component numbers.
+    /// * `num_atoms` - The number of atoms in the component, hydrogens
+    ///   included.
     ///
     /// # Errors
     ///

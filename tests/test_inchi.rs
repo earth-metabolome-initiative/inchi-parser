@@ -629,6 +629,18 @@ fn test_proton_only_isotope_protium() {
 }
 
 #[test]
+fn test_diborane_bridging_hydrogens_are_numbered_atoms() {
+    let inchi = "InChI=1S/B2H6/c1-3-2-4-1/h1-2H2".parse::<InChI>();
+    assert!(inchi.is_ok(), "diborane should parse: {inchi:?}");
+}
+
+#[test]
+fn test_isotope_layer_may_name_a_bridging_hydrogen() {
+    let inchi = "InChI=1S/B2H6/c1-3-2-4-1/h1-2H2/i3+1".parse::<InChI>();
+    assert!(inchi.is_ok(), "bridging hydrogen 3 is a numbered atom: {inchi:?}");
+}
+
+#[test]
 fn test_normal_inchi_has_main_layer() {
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
     assert!(inchi.main_layer().is_some());

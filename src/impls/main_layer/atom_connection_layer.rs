@@ -85,14 +85,37 @@ impl FromStrWithContext for MolecularGraph<u16> {
         input: Self::Input<'_>,
         context: Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
-        let vocab_size = Self::Idx::try_from(context.number_of_non_hydrogens())?;
+        // Heavy atoms come first, then the bridging hydrogens, so every atom
+        // number stays within the component's atoms, hydrogens included.
+        let heavy_atoms = context.number_of_non_hydrogens();
         let mut edges: Vec<(Self::Idx, Self::Idx)> =
-            Vec::from_connection_layer_token(input, crate::impls::numbered_atoms(context))?;
+            Vec::from_connection_layer_token(input, context.number_of_elements())?;
         edges.sort_unstable();
         if let Some(pair) = edges.windows(2).find(|pair| pair[0] == pair[1]) {
             let (left, right) = pair[0];
             return Err(AtomConnectionTokenError::RepeatedBond(left + 1, right + 1).into());
         }
+
+        let numbered_atoms = edges
+            .iter()
+            .map(|&(_, right)| usize::from(right) + 1)
+            .max()
+            .map_or(heavy_atoms, |highest| highest.max(heavy_atoms));
+        if heavy_atoms > 0 {
+            for atom in heavy_atoms..numbered_atoms {
+                let bonds = edges
+                    .iter()
+                    .filter(|&&(left, right)| {
+                        usize::from(left) == atom || usize::from(right) == atom
+                    })
+                    .count();
+                if bonds < 2 {
+                    let number = Self::Idx::try_from(atom + 1)?;
+                    return Err(AtomConnectionTokenError::NonBridgingHydrogen(number).into());
+                }
+            }
+        }
+        let vocab_size = Self::Idx::try_from(numbered_atoms)?;
 
         let edges: SymmetricCSR2D<CSR2D<Self::Idx, Self::Idx, Self::Idx>> =
             MolcularGraphEdgesBuilder::default()

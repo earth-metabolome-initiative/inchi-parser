@@ -5,7 +5,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
-    impls::{check_atom_number, numbered_atoms},
+    impls::check_atom_number,
     inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
@@ -189,15 +189,11 @@ impl FromStrWithContext for IsotopeLayer {
                     (1u32, component_str)
                 };
 
-            let subformula = subformulas.next().ok_or(
-                Error::FormulaAndConnectionLayerMixtureMismatch(formula.number_of_mixtures()),
-            )?;
+            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
+                formula.number_of_mixtures(),
+            ))?;
 
             let atoms = parse_atom_specs(component_str)?;
-            let num_atoms = numbered_atoms(&subformula);
-            for atom in &atoms {
-                check_atom_number(Self::PREFIX, atom.atom_index + 1, num_atoms)?;
-            }
             let component = IsotopeComponent { atoms, hydrogens: shared_hydrogens.clone() };
 
             components.push(component.clone());
@@ -216,6 +212,19 @@ impl FromStrWithContext for IsotopeLayer {
         }
 
         Ok(IsotopeLayer { components })
+    }
+}
+
+impl IsotopeLayer {
+    /// Checks every isotopic atom number against `numbered_atoms`, the atom
+    /// count of each component in formula order.
+    pub(crate) fn check_atom_numbers(&self, numbered_atoms: &[usize]) -> Result<(), Error<u16>> {
+        for (component, &num_atoms) in self.components.iter().zip(numbered_atoms) {
+            for atom in &component.atoms {
+                check_atom_number(Self::PREFIX, atom.atom_index + 1, num_atoms)?;
+            }
+        }
+        Ok(())
     }
 }
 
