@@ -86,7 +86,8 @@ impl FromStrWithContext for MolecularGraph<u16> {
         context: Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
         let vocab_size = Self::Idx::try_from(context.number_of_non_hydrogens())?;
-        let mut edges: Vec<(Self::Idx, Self::Idx)> = Vec::from_connection_layer_token(input)?;
+        let mut edges: Vec<(Self::Idx, Self::Idx)> =
+            Vec::from_connection_layer_token(input, crate::impls::numbered_atoms(context))?;
         edges.sort_unstable();
         if let Some(pair) = edges.windows(2).find(|pair| pair[0] == pair[1]) {
             let (left, right) = pair[0];

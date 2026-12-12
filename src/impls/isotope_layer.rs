@@ -5,6 +5,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
+    impls::{check_atom_number, numbered_atoms},
     inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
@@ -188,11 +189,15 @@ impl FromStrWithContext for IsotopeLayer {
                     (1u32, component_str)
                 };
 
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                formula.number_of_mixtures(),
-            ))?;
+            let subformula = subformulas.next().ok_or(
+                Error::FormulaAndConnectionLayerMixtureMismatch(formula.number_of_mixtures()),
+            )?;
 
             let atoms = parse_atom_specs(component_str)?;
+            let num_atoms = numbered_atoms(&subformula);
+            for atom in &atoms {
+                check_atom_number(Self::PREFIX, atom.atom_index + 1, num_atoms)?;
+            }
             let component = IsotopeComponent { atoms, hydrogens: shared_hydrogens.clone() };
 
             components.push(component.clone());
