@@ -100,14 +100,16 @@ impl Prefix for TetrahedralSublayer {
     const PREFIX: char = 't';
 }
 
-/// Allene/mirror sublayer: per-component 0/1 values.
+/// Inverted sp3 stereo sublayer (`/m`): one value per component.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlleneSublayer {
     pub(crate) values: Vec<Option<u8>>,
 }
 
 impl AlleneSublayer {
-    /// Returns the per-component values.
+    /// Returns one value per component, `0` or `1` for whether the
+    /// identifier holds the inverted sp3 stereo, `None` for a component
+    /// without sp3 stereo (`.` in the `/m` sublayer).
     #[must_use]
     pub fn values(&self) -> &[Option<u8>] {
         &self.values
