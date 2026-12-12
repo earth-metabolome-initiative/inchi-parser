@@ -291,20 +291,19 @@ impl FromStrWithContext for AlleneSublayer {
     ) -> Result<Self, Error<Self::Idx>> {
         let s = input.strip_prefix(Self::PREFIX).ok_or(Error::WrongPrefix)?;
 
-        let mut values = Vec::new();
-        for segment in s.split('.') {
-            if segment.is_empty() {
-                values.push(None);
-            } else {
-                for c in segment.chars() {
-                    match c {
-                        '0' => values.push(Some(0)),
-                        '1' => values.push(Some(1)),
-                        _ => return Err(Error::InvalidStereoValue(c)),
-                    }
+        // One character per component: `0` or `1`, or `.` for a component
+        // without sp3 stereo.
+        let values = s
+            .chars()
+            .map(|c| {
+                match c {
+                    '0' => Ok(Some(0)),
+                    '1' => Ok(Some(1)),
+                    '.' => Ok(None),
+                    c => Err(Error::InvalidStereoValue(c)),
                 }
-            }
-        }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(AlleneSublayer { values })
     }
@@ -722,16 +721,23 @@ mod tests {
 
     #[test]
     fn test_m_multiple_dots() {
-        // m0..1 → three groups: first has '0', second empty, third has '1'
+        // m0..1 → four components: '0', no stereo, no stereo, '1'
         let result = AlleneSublayer::from_str_with_context("m0..1", ()).unwrap();
+        assert_eq!(result.values, &[Some(0), None, None, Some(1)]);
+    }
+
+    #[test]
+    fn test_m_dot_between_values() {
+        // m0.1 → three components, the middle one without stereo
+        let result = AlleneSublayer::from_str_with_context("m0.1", ()).unwrap();
         assert_eq!(result.values, &[Some(0), None, Some(1)]);
     }
 
     #[test]
     fn test_m_all_empty() {
-        // m.. → two dots = three groups all empty
+        // m.. → two components, both without stereo
         let result = AlleneSublayer::from_str_with_context("m..", ()).unwrap();
-        assert_eq!(result.values, &[None, None, None]);
+        assert_eq!(result.values, &[None, None]);
     }
 
     #[test]
