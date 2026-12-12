@@ -141,9 +141,10 @@ impl FromStrWithContext for DoubleBondSublayer {
                     (1u32, component_str)
                 };
 
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
+            subformulas.next().ok_or(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            })?;
 
             let bonds = if component_str.is_empty() {
                 Vec::new()
@@ -156,17 +157,19 @@ impl FromStrWithContext for DoubleBondSublayer {
 
             components.push(bonds.clone());
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
+                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: context.number_of_mixtures(),
+                })?;
                 components.push(bonds.clone());
             }
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            });
         }
 
         Ok(DoubleBondSublayer { components })
@@ -203,9 +206,10 @@ impl FromStrWithContext for TetrahedralSublayer {
                     (1u32, component_str)
                 };
 
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
+            subformulas.next().ok_or(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            })?;
 
             let centers = if component_str.is_empty() {
                 Vec::new()
@@ -218,17 +222,19 @@ impl FromStrWithContext for TetrahedralSublayer {
 
             components.push(centers.clone());
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
+                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: context.number_of_mixtures(),
+                })?;
                 components.push(centers.clone());
             }
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            });
         }
 
         Ok(TetrahedralSublayer { components })
@@ -622,7 +628,7 @@ mod tests {
         // Two components in /b but single component formula
         let f = formula("C3H6");
         let err = DoubleBondSublayer::from_str_with_context("b1-2+;1-2-", &f).unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert!(matches!(err, Error::ComponentCountMismatch { layer: 'b', .. }));
     }
 
     #[test]
@@ -672,7 +678,7 @@ mod tests {
         // Two components in /t but single component formula
         let f = formula("CH4");
         let err = TetrahedralSublayer::from_str_with_context("t1+;2-", &f).unwrap_err();
-        assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
+        assert!(matches!(err, Error::ComponentCountMismatch { layer: 't', .. }));
     }
 
     // --- /m edge cases ---

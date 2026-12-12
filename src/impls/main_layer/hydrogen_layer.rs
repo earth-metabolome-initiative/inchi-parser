@@ -43,9 +43,10 @@ impl FromStrWithContext for HydrogensSubLayer {
                 };
 
             // Consume one subformula from context for the first occurrence
-            let sf = subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
+            let sf = subformulas.next().ok_or(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            })?;
             let num_atoms = crate::impls::numbered_atoms(&sf);
 
             // Parse the component
@@ -54,17 +55,19 @@ impl FromStrWithContext for HydrogensSubLayer {
             // Push the first occurrence then n-1 clones for repeated fragments
             components.push(component.clone());
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
+                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: context.number_of_mixtures(),
+                })?;
                 components.push(component.clone());
             }
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            });
         }
 
         Ok(HydrogensSubLayer { components })

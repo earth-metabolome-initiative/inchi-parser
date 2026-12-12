@@ -47,9 +47,10 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
             };
 
             let Some(subformula) = subformulas.next() else {
-                return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ));
+                return Err(Error::ComponentCountMismatch {
+                    layer: Self::PREFIX,
+                    formula_components: context.number_of_mixtures(),
+                });
             };
 
             let mg: GenericGraph<u16, SymmetricCSR2D<CSR2D<u16, u16, u16>>> =
@@ -58,9 +59,10 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
 
             for _ in 1..number_of_repetitions {
                 let Some(_) = subformulas.next() else {
-                    return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                        context.number_of_mixtures(),
-                    ));
+                    return Err(Error::ComponentCountMismatch {
+                        layer: Self::PREFIX,
+                        formula_components: context.number_of_mixtures(),
+                    });
                 };
 
                 molecular_graphs.push(mg.clone());
@@ -68,9 +70,10 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
         }
 
         if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
+            return Err(Error::ComponentCountMismatch {
+                layer: Self::PREFIX,
+                formula_components: context.number_of_mixtures(),
+            });
         }
 
         Ok(molecular_graphs)
