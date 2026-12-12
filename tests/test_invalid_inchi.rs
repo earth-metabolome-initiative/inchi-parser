@@ -83,6 +83,62 @@ fn test_repeated_bond_branch_reports_lower_atom_first() {
 }
 
 #[test]
+fn test_connection_atom_beyond_formula() {
+    // CH4O has 2 heavy atoms and 4 hydrogens, so atom numbers stop at 6.
+    let result = "InChI=1S/CH4O/c1-7".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::AtomConnectionTokenError(AtomConnectionTokenError::AtomIndexOutOfBounds {
+            index: 7,
+            num_atoms: 6,
+        }))
+    );
+}
+
+#[test]
+fn test_connection_hydrogen_bonded_once_is_not_bridging() {
+    // Atom 3 can only be a hydrogen, and the connection layer lists a hydrogen
+    // only when it bridges two or more atoms.
+    let result = "InChI=1S/CH4O/c1-2-3".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::AtomConnectionTokenError(AtomConnectionTokenError::NonBridgingHydrogen(3)))
+    );
+}
+
+#[test]
+fn test_isotope_atom_beyond_bridging_hydrogens() {
+    // Diborane numbers its two bridging hydrogens 3 and 4.
+    let result = "InChI=1S/B2H6/c1-3-2-4-1/h1-2H2/i5+1".parse::<InChI>();
+    assert_eq!(result, Err(Error::AtomIndexOutOfBounds { layer: 'i', index: 5, num_atoms: 4 }));
+}
+
+#[test]
+fn test_tetrahedral_atom_beyond_formula() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/t99-".parse::<InChI>();
+    assert_eq!(result, Err(Error::AtomIndexOutOfBounds { layer: 't', index: 99, num_atoms: 3 }));
+}
+
+#[test]
+fn test_double_bond_atom_beyond_formula() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/b2-60+".parse::<InChI>();
+    assert_eq!(result, Err(Error::AtomIndexOutOfBounds { layer: 'b', index: 60, num_atoms: 3 }));
+}
+
+#[test]
+fn test_isotope_atom_beyond_formula() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/i9+1".parse::<InChI>();
+    assert_eq!(result, Err(Error::AtomIndexOutOfBounds { layer: 'i', index: 9, num_atoms: 3 }));
+}
+
+#[test]
+fn test_isotope_atom_bound_is_per_component() {
+    // Atom 2 exists in ethanol but not in water, the second component.
+    let result = "InChI=1S/C2H6O.H2O/c1-2-3;/h3H,2H2,1H3;1H2/i;2+1".parse::<InChI>();
+    assert_eq!(result, Err(Error::AtomIndexOutOfBounds { layer: 'i', index: 2, num_atoms: 1 }));
+}
+
+#[test]
 fn test_self_loop_dash() {
     let inchi_str = "InChI=1S/C16H25NS/c1-12(2)13-7-5-5-15(3)9-6-10-16(4,16(13)15)17-11-18/h13-14H,1,5-10H2,2-4H3/t13-,14-,15+,16-/m1/s1";
     let result = inchi_str.parse::<InChI>();

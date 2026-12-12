@@ -5,6 +5,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
+    impls::check_atom_number,
     inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
@@ -211,6 +212,19 @@ impl FromStrWithContext for IsotopeLayer {
         }
 
         Ok(IsotopeLayer { components })
+    }
+}
+
+impl IsotopeLayer {
+    /// Checks every isotopic atom number against `numbered_atoms`, the atom
+    /// count of each component in formula order.
+    pub(crate) fn check_atom_numbers(&self, numbered_atoms: &[usize]) -> Result<(), Error<u16>> {
+        for (component, &num_atoms) in self.components.iter().zip(numbered_atoms) {
+            for atom in &component.atoms {
+                check_atom_number(Self::PREFIX, atom.atom_index + 1, num_atoms)?;
+            }
+        }
+        Ok(())
     }
 }
 

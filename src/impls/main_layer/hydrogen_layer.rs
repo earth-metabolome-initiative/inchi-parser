@@ -46,8 +46,7 @@ impl FromStrWithContext for HydrogensSubLayer {
             let sf = subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
                 context.number_of_mixtures(),
             ))?;
-            let non_h = sf.number_of_non_hydrogens();
-            let num_atoms = if non_h == 0 { sf.number_of_elements() } else { non_h };
+            let num_atoms = crate::impls::numbered_atoms(&sf);
 
             // Parse the component
             let component = parse_component::<u16>(component_str, num_atoms)?;

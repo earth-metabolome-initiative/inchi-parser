@@ -50,6 +50,17 @@ pub enum Error<Idx> {
     /// Unrecognized layer prefix character after the main layer
     #[error("Unrecognized layer prefix: '{0}'")]
     UnrecognizedLayerPrefix(char),
+    /// An atom number in the stereo or isotope layers exceeds the atom count
+    /// of its component
+    #[error("Atom {index} in the '{layer}' layer exceeds the component's {num_atoms} atoms")]
+    AtomIndexOutOfBounds {
+        /// The prefix of the layer that names the atom
+        layer: char,
+        /// The 1-based atom number from the input
+        index: Idx,
+        /// The number of atoms the component numbers
+        num_atoms: usize,
+    },
 }
 
 /// Errors that can occur while tokenizing the atom connection layer.
@@ -97,6 +108,19 @@ pub enum AtomConnectionTokenError<Idx> {
     /// Atom index is zero (InChI indices are 1-based)
     #[error("Atom index is zero; InChI uses 1-based indices")]
     ZeroAtomIndex,
+    /// Atom index exceeds the atom count of its component, hydrogens included
+    #[error("Atom index {index} exceeds the component's {num_atoms} atoms")]
+    AtomIndexOutOfBounds {
+        /// The 1-based atom index from the input
+        index: Idx,
+        /// The number of atoms in the component, hydrogens included
+        num_atoms: usize,
+    },
+    /// An atom numbered after the heavy atoms, which can only be a hydrogen,
+    /// is bonded to fewer than two atoms, while the connection layer lists a
+    /// hydrogen only when it bridges two or more atoms
+    #[error("Atom {0} is a hydrogen bonded to fewer than two atoms, so it is not bridging")]
+    NonBridgingHydrogen(Idx),
 }
 
 /// Errors that can occur while parsing a full InChIKey.

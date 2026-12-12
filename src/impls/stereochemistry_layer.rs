@@ -4,15 +4,39 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
+    impls::check_atom_number,
     inchi::stereochemistry_layer::{
         AlleneSublayer, DoubleBondStereo, DoubleBondSublayer, StereoChemistryInformationSublayer,
-        StereoParity, TetrahedralStereo, TetrahedralSublayer,
+        StereoParity, StereochemistryLayer, TetrahedralStereo, TetrahedralSublayer,
     },
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
     },
 };
+
+impl StereochemistryLayer {
+    /// Checks every atom number of the `/b` and `/t` sublayers against
+    /// `numbered_atoms`, the atom count of each component in formula order.
+    pub(crate) fn check_atom_numbers(&self, numbered_atoms: &[usize]) -> Result<(), Error<u16>> {
+        if let Some(double_bond) = &self.double_bond {
+            for (bonds, &num_atoms) in double_bond.components.iter().zip(numbered_atoms) {
+                for bond in bonds {
+                    check_atom_number(DoubleBondSublayer::PREFIX, bond.atom1 + 1, num_atoms)?;
+                    check_atom_number(DoubleBondSublayer::PREFIX, bond.atom2 + 1, num_atoms)?;
+                }
+            }
+        }
+        if let Some(tetrahedral) = &self.tetrahedral {
+            for (centers, &num_atoms) in tetrahedral.components.iter().zip(numbered_atoms) {
+                for center in centers {
+                    check_atom_number(TetrahedralSublayer::PREFIX, center.atom + 1, num_atoms)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Parses a parity character (`+`, `-`, `?`) into a `StereoParity`.
 fn parse_parity(c: char) -> Result<StereoParity, Error<u16>> {

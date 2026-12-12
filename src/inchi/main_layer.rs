@@ -3,8 +3,10 @@
 mod atom_connection_layer;
 pub(crate) use atom_connection_layer::{AtomConnectionLayer, MolecularGraph};
 mod hydrogen_layer;
+use alloc::vec::Vec;
 use core::str::FromStr;
 
+use geometric_traits::prelude::*;
 pub(crate) use hydrogen_layer::{HydrogenComponent, HydrogensSubLayer, MobileHydrogenGroup};
 use molecular_formulas::InChIFormula;
 
@@ -21,6 +23,21 @@ pub struct MainLayer {
 impl MainLayer {
     pub(crate) fn chemical_formula(&self) -> &InChIFormula {
         &self.chemical_formula
+    }
+
+    /// Returns how many atoms each component numbers, in formula order, the
+    /// heavy atoms plus the bridging hydrogens of the connection layer.
+    pub(crate) fn numbered_atoms(&self) -> Vec<usize> {
+        let mut graphs = self.atom_connections.iter().flatten();
+        self.chemical_formula
+            .subformulas()
+            .map(|subformula| {
+                let from_formula = crate::impls::numbered_atoms(&subformula);
+                graphs.next().map_or(from_formula, |graph| {
+                    from_formula.max(usize::from(graph.number_of_nodes()))
+                })
+            })
+            .collect()
     }
 }
 

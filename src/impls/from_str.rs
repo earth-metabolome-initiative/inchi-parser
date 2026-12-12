@@ -130,6 +130,14 @@ impl<V: Version> FromStr for InChI<V> {
             (main_layer.chemical_formula(), None),
         )?;
 
+        let numbered_atoms = main_layer.numbered_atoms();
+        if let Some(stereochemistry) = &stereochemistry {
+            stereochemistry.check_atom_numbers(&numbered_atoms)?;
+        }
+        if let Some(isotope) = &isotope {
+            isotope.check_atom_numbers(&numbered_atoms)?;
+        }
+
         // Validate that every remaining segment starts with a known layer
         // prefix.
         if !layer_remainder.is_empty() {
