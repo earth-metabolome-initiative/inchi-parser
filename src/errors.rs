@@ -95,6 +95,29 @@ pub enum AtomConnectionTokenError<Idx> {
     ZeroAtomIndex,
 }
 
+/// Errors that can occur while parsing a full InChIKey.
+#[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InChIKeyError {
+    /// The key does not have 27 bytes.
+    #[error("An InChIKey has 27 characters, found {0} bytes")]
+    Length(usize),
+    /// The character at a hyphen position is not a hyphen.
+    #[error("Expected '-' at index {index}")]
+    MissingHyphen {
+        /// Zero-based index of the expected hyphen.
+        index: usize,
+    },
+    /// A character outside the hyphen positions is not an ASCII uppercase
+    /// letter.
+    #[error("Invalid character '{character}' at index {index}")]
+    InvalidCharacter {
+        /// Zero-based index of the character.
+        index: usize,
+        /// The invalid character.
+        character: char,
+    },
+}
+
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 /// Errors that can occur while tokenizing the hydrogen layer.
 pub enum HydrogenLayerTokenError<Idx> {

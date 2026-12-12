@@ -5,5 +5,6 @@ mod constants;
 pub mod errors;
 mod impls;
 pub mod inchi;
+pub mod inchi_key;
 mod traits;
 mod version;
