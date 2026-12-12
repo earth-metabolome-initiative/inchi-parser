@@ -1,7 +1,7 @@
 use core::str::Chars;
 
 use crate::{
-    inchi::main_layer::{AtomConnectionLayer, MolecularGraph},
+    inchi::main_layer::{AtomConnectionComponent, AtomConnectionLayer, MolecularGraph},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
@@ -9,7 +9,7 @@ use crate::{
 };
 pub mod connection_layer_token_iter;
 mod from_connection_layer_token;
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 
 use from_connection_layer_token::FromConnectionLayer;
 use geometric_traits::prelude::*;
@@ -17,7 +17,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::errors::{AtomConnectionTokenError, Error};
 
-impl FromStrWithContext for AtomConnectionLayer<u16> {
+impl FromStrWithContext for AtomConnectionLayer {
     type Context<'a> = &'a InChIFormula;
     type Input<'a> = &'a str;
     type Idx = u16;
@@ -36,14 +36,15 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
         for molecular_graph_input in s.split(';') {
             let mut molecular_graph_chars = molecular_graph_input.chars().peekable();
 
-            let number_of_repetitions = if let Some(Ok(repetitions)) =
+            let (number_of_repetitions, text) = if let Some(Ok(repetitions)) =
                 try_fold_number::<u32, BaselineDigit, _>(&mut molecular_graph_chars)
                 && molecular_graph_chars.next() == Some('*')
             {
-                repetitions
+                let text = molecular_graph_input.split_once('*').map_or("", |(_, rest)| rest);
+                (repetitions, text)
             } else {
                 molecular_graph_chars = molecular_graph_input.chars().peekable();
-                1
+                (1, molecular_graph_input)
             };
 
             let Some(mut subformula) = subformulas.next() else {
@@ -53,8 +54,13 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
                 });
             };
 
-            let mut graph: MolecularGraph<u16> =
-                MolecularGraph::from_str_with_context(molecular_graph_chars.clone(), &subformula)?;
+            let mut component = AtomConnectionComponent {
+                graph: MolecularGraph::from_str_with_context(
+                    molecular_graph_chars.clone(),
+                    &subformula,
+                )?,
+                text: String::from(text),
+            };
 
             // A repeated segment is parsed again for each component with a
             // different formula, so that its atom numbers are checked against
@@ -67,17 +73,20 @@ impl FromStrWithContext for AtomConnectionLayer<u16> {
                     });
                 };
                 let next = if next_subformula == subformula {
-                    graph.clone()
+                    component.clone()
                 } else {
-                    MolecularGraph::from_str_with_context(
-                        molecular_graph_chars.clone(),
-                        &next_subformula,
-                    )?
+                    AtomConnectionComponent {
+                        graph: MolecularGraph::from_str_with_context(
+                            molecular_graph_chars.clone(),
+                            &next_subformula,
+                        )?,
+                        text: String::from(text),
+                    }
                 };
-                molecular_graphs.push(core::mem::replace(&mut graph, next));
+                molecular_graphs.push(core::mem::replace(&mut component, next));
                 subformula = next_subformula;
             }
-            molecular_graphs.push(graph);
+            molecular_graphs.push(component);
         }
 
         if subformulas.next().is_some() {
@@ -143,7 +152,7 @@ impl FromStrWithContext for MolecularGraph<u16> {
     }
 }
 
-impl PrefixFromStrWithContext for AtomConnectionLayer<u16> {}
+impl PrefixFromStrWithContext for AtomConnectionLayer {}
 
 /// Type alias for a generic undirected edges list builder.
 pub type MolcularGraphEdgesBuilder<EdgeIterator, AtomIdx, EdgeIdx> =
