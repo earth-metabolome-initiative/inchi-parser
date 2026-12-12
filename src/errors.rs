@@ -193,4 +193,8 @@ pub enum HydrogenLayerTokenError<Idx> {
     /// Range start exceeds range end
     #[error("Invalid range: {0} > {1}")]
     InvalidRange(Idx, Idx),
+    /// A mobile hydrogen group lists fewer than two atoms, while its
+    /// hydrogens move between two or more atoms
+    #[error("Mobile hydrogen group lists {0} atoms, fewer than two")]
+    MobileGroupTooSmall(usize),
 }
