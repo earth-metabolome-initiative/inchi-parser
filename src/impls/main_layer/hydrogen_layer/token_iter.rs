@@ -66,6 +66,11 @@ where
                     mobile_atoms.push(n);
                 }
                 HydrogenLayerSubTokens::CloseParenthesis => {
+                    if mobile_atoms.len() < 2 {
+                        return Err(HydrogenLayerTokenError::MobileGroupTooSmall(
+                            mobile_atoms.len(),
+                        ));
+                    }
                     // Convert 1-based to 0-based and emit the group
                     // (indices already validated above)
                     let atoms = mobile_atoms.drain(..).map(|a| a - Idx::ONE).collect();

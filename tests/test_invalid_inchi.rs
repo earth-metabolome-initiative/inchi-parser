@@ -163,6 +163,20 @@ fn test_multiplied_connection_segment_is_checked_against_each_component() {
 }
 
 #[test]
+fn test_mobile_hydrogen_group_needs_two_atoms() {
+    let one_atom = "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3)".parse::<InChI>();
+    assert_eq!(
+        one_atom,
+        Err(Error::HydrogenLayerTokenError(HydrogenLayerTokenError::MobileGroupTooSmall(1)))
+    );
+    let no_atom = "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,)".parse::<InChI>();
+    assert_eq!(
+        no_atom,
+        Err(Error::HydrogenLayerTokenError(HydrogenLayerTokenError::MobileGroupTooSmall(0)))
+    );
+}
+
+#[test]
 fn test_connection_layer_starting_with_a_branch() {
     let result = "InChI=1S/C2H6O/c(1-2)3".parse::<InChI>();
     assert!(
