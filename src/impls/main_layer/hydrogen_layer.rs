@@ -47,20 +47,27 @@ impl FromStrWithContext for HydrogensSubLayer {
                 layer: Self::PREFIX,
                 formula_components: context.number_of_mixtures(),
             })?;
-            let num_atoms = crate::impls::numbered_atoms(&sf);
+            let mut num_atoms = crate::impls::numbered_atoms(&sf);
+            let mut component = parse_component::<u16>(component_str, num_atoms)?;
 
-            // Parse the component
-            let component = parse_component::<u16>(component_str, num_atoms)?;
-
-            // Push the first occurrence then n-1 clones for repeated fragments
-            components.push(component.clone());
+            // A repeated segment is parsed again for each component with a
+            // different atom count, so that its atom numbers are checked
+            // against that component.
             for _ in 1..reps {
-                subformulas.next().ok_or(Error::ComponentCountMismatch {
+                let sf = subformulas.next().ok_or(Error::ComponentCountMismatch {
                     layer: Self::PREFIX,
                     formula_components: context.number_of_mixtures(),
                 })?;
-                components.push(component.clone());
+                let next_atoms = crate::impls::numbered_atoms(&sf);
+                let next = if next_atoms == num_atoms {
+                    component.clone()
+                } else {
+                    parse_component::<u16>(component_str, next_atoms)?
+                };
+                components.push(core::mem::replace(&mut component, next));
+                num_atoms = next_atoms;
             }
+            components.push(component);
         }
 
         if subformulas.next().is_some() {

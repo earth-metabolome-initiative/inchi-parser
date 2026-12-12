@@ -139,6 +139,30 @@ fn test_isotope_atom_bound_is_per_component() {
 }
 
 #[test]
+fn test_multiplied_hydrogen_segment_is_checked_against_each_component() {
+    // Atom 2 exists in ClN, but not in H3N, the third component of `3*`.
+    let result = "InChI=1S/2ClN.2H3N.Pt/h3*2H;1H3;".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::HydrogenLayerTokenError(HydrogenLayerTokenError::AtomIndexOutOfBounds {
+            index: 2,
+            num_atoms: 1,
+        }))
+    );
+}
+
+#[test]
+fn test_multiplied_connection_segment_is_checked_against_each_component() {
+    // In CH4, the third component of `3*`, atom 2 can only be a hydrogen with
+    // a single bond.
+    let result = "InChI=1S/2C2H6.CH4/c3*1-2".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::AtomConnectionTokenError(AtomConnectionTokenError::NonBridgingHydrogen(2)))
+    );
+}
+
+#[test]
 fn test_connection_layer_starting_with_a_branch() {
     let result = "InChI=1S/C2H6O/c(1-2)3".parse::<InChI>();
     assert!(
