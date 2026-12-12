@@ -90,6 +90,10 @@ pub enum AtomConnectionTokenError<Idx> {
     /// Self loop detected
     #[error("Self loop detected:  {0}")]
     SelfLoopDetected(Idx),
+    /// The same bond is listed more than once, with 1-based atom numbers,
+    /// lower first
+    #[error("Bond {0}-{1} is listed more than once")]
+    RepeatedBond(Idx, Idx),
     /// Atom index is zero (InChI indices are 1-based)
     #[error("Atom index is zero; InChI uses 1-based indices")]
     ZeroAtomIndex,

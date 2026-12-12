@@ -15,7 +15,7 @@ use from_connection_layer_token::FromConnectionLayer;
 use geometric_traits::prelude::*;
 use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold_number};
 
-use crate::errors::Error;
+use crate::errors::{AtomConnectionTokenError, Error};
 
 impl FromStrWithContext for AtomConnectionLayer<u16> {
     type Context<'a> = &'a InChIFormula;
@@ -88,16 +88,18 @@ impl FromStrWithContext for MolecularGraph<u16> {
         let vocab_size = Self::Idx::try_from(context.number_of_non_hydrogens())?;
         let mut edges: Vec<(Self::Idx, Self::Idx)> = Vec::from_connection_layer_token(input)?;
         edges.sort_unstable();
+        if let Some(pair) = edges.windows(2).find(|pair| pair[0] == pair[1]) {
+            let (left, right) = pair[0];
+            return Err(AtomConnectionTokenError::RepeatedBond(left + 1, right + 1).into());
+        }
 
-        let edges: SymmetricCSR2D<CSR2D<Self::Idx, Self::Idx, Self::Idx>> = MolcularGraphEdgesBuilder::default()
-            .expected_number_of_edges(Self::Idx::try_from(edges.len())?)
-            .expected_shape(vocab_size)
-            .edges(edges.clone().into_iter())
-            .build()
-            .unwrap_or_else(|_| panic!(
-                "Failed to build UndiEdgesBuilder: vocabulary size: {vocab_size}, edges: {edges:?}, number of edges: {}",
-                edges.len()
-            ));
+        let edges: SymmetricCSR2D<CSR2D<Self::Idx, Self::Idx, Self::Idx>> =
+            MolcularGraphEdgesBuilder::default()
+                .expected_number_of_edges(Self::Idx::try_from(edges.len())?)
+                .expected_shape(vocab_size)
+                .edges(edges.into_iter())
+                .build()
+                .expect("sorted edges without self-loops or repeated bonds always build");
 
         Ok(MolecularGraph::from((vocab_size, edges)))
     }

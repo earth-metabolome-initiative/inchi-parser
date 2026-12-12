@@ -65,6 +65,24 @@ fn test_self_loop_comma() {
 }
 
 #[test]
+fn test_repeated_bond_dash() {
+    let result = "InChI=1S/C2H6O/c1-2-1".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::AtomConnectionTokenError(AtomConnectionTokenError::RepeatedBond(1, 2)))
+    );
+}
+
+#[test]
+fn test_repeated_bond_branch_reports_lower_atom_first() {
+    let result = "InChI=1S/C3H8O/c1-2-3(4)2".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::AtomConnectionTokenError(AtomConnectionTokenError::RepeatedBond(2, 3)))
+    );
+}
+
+#[test]
 fn test_self_loop_dash() {
     let inchi_str = "InChI=1S/C16H25NS/c1-12(2)13-7-5-5-15(3)9-6-10-16(4,16(13)15)17-11-18/h13-14H,1,5-10H2,2-4H3/t13-,14-,15+,16-/m1/s1";
     let result = inchi_str.parse::<InChI>();
