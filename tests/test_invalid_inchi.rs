@@ -190,7 +190,73 @@ fn test_unrecognized_layer_prefix() {
     // "xGARBAGE" is not a known layer prefix.
     let inchi_str = "InChI=1S/CH4/xGARBAGE";
     let result = inchi_str.parse::<InChI>();
-    assert_eq!(result, Err(Error::UnrecognizedLayerPrefix('x')));
+    assert_eq!(result, Err(Error::UnexpectedLayer('x')));
+}
+
+#[test]
+fn test_fixed_hydrogen_layer_is_not_standard() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/f!!garbage".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('f')));
+}
+
+#[test]
+fn test_reconnected_layer_is_not_standard() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/r%%".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('r')));
+}
+
+#[test]
+fn test_isotopic_stereo_layer_is_parsed() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/i1D/tzz".parse::<InChI>();
+    assert_eq!(result, Err(Error::InvalidStereoValue('z')));
+}
+
+#[test]
+fn test_same_as_main_abbreviation_is_isotopic_only() {
+    let result = "InChI=1S/C3H7NO2/c1-2(4)3(5)6/h2H,4H2,1H3,(H,5,6)/tm".parse::<InChI>();
+    assert_eq!(result, Err(Error::InvalidStereoValue('m')));
+}
+
+#[test]
+fn test_repeated_hydrogen_layer() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/h3H".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('h')));
+}
+
+#[test]
+fn test_repeated_tetrahedral_layer() {
+    let result = "InChI=1S/C3H7NO2/c1-2(4)3(5)6/h2H,4H2,1H3,(H,5,6)/t2-/m0/s1/t2+".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('t')));
+}
+
+#[test]
+fn test_connection_layer_after_hydrogen_layer() {
+    let result = "InChI=1S/C2H6O/h3H,2H2,1H3/c1-2-3".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('c')));
+}
+
+#[test]
+fn test_hydrogen_layer_after_charge_layer() {
+    let result = "InChI=1S/C2H6O/c1-2-3/q+1/h3H,2H2,1H3".parse::<InChI>();
+    assert_eq!(result, Err(Error::UnexpectedLayer('h')));
+}
+
+#[test]
+fn test_trailing_slash() {
+    let result = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/".parse::<InChI>();
+    assert_eq!(result, Err(Error::EmptyLayer));
+}
+
+#[test]
+fn test_empty_layer_between_slashes() {
+    let result = "InChI=1S/C2H6O/c1-2-3//h3H,2H2,1H3".parse::<InChI>();
+    assert_eq!(result, Err(Error::EmptyLayer));
+}
+
+#[test]
+fn test_proton_only_trailing_slash() {
+    let result = "InChI=1S/p+1/".parse::<InChI>();
+    assert_eq!(result, Err(Error::EmptyLayer));
 }
 
 #[test]

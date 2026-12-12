@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use elements_rs::isotopes::HydrogenIsotope;
 
-use crate::traits::prefix::Prefix;
+use crate::{inchi::StereochemistryLayer, traits::prefix::Prefix};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// An atom isotope specification.
@@ -40,6 +40,8 @@ pub struct IsotopeComponent {
 /// The isotope layer of an InChI.
 pub struct IsotopeLayer {
     pub(crate) components: Vec<IsotopeComponent>,
+    /// Stereochemistry that holds only with the isotopic labels.
+    pub(crate) stereochemistry: Option<StereochemistryLayer>,
 }
 
 impl IsotopeAtom {
@@ -96,6 +98,14 @@ impl IsotopeLayer {
     #[must_use]
     pub fn components(&self) -> &[IsotopeComponent] {
         &self.components
+    }
+
+    /// Returns the isotopic stereochemistry sublayers (`/b`, `/t`, `/m`, `/s`
+    /// after `/i`), the stereochemistry that holds only with the isotopic
+    /// labels, if present.
+    #[must_use]
+    pub fn stereochemistry(&self) -> Option<&StereochemistryLayer> {
+        self.stereochemistry.as_ref()
     }
 }
 

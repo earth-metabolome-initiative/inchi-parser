@@ -4,14 +4,8 @@ use core::str::FromStr;
 use crate::{
     errors::Error,
     inchi::{
-        InChI, IsotopeLayer, MainLayer,
-        charge_layer::ChargeSubLayer,
-        isotope_layer::IsotopeComponent,
-        proton_layer::ProtonSublayer,
-        stereochemistry_layer::{
-            AlleneSublayer, DoubleBondSublayer, StereoChemistryInformationSublayer,
-            StereochemistryLayer, TetrahedralSublayer,
-        },
+        InChI, IsotopeLayer, MainLayer, StereochemistryLayer, charge_layer::ChargeSubLayer,
+        isotope_layer::IsotopeComponent, proton_layer::ProtonSublayer,
     },
     traits::{
         parse::{ConsumeStr, PrefixFromStrWithContext},
@@ -19,6 +13,16 @@ use crate::{
     },
     version::Version,
 };
+
+/// Rejects whatever the layer parsers left unread, since every layer of a
+/// standard InChI has a fixed place.
+fn reject_leftover(remainder: &str) -> Result<(), Error<u16>> {
+    match remainder.chars().next() {
+        None => Ok(()),
+        Some('/') => Err(Error::EmptyLayer),
+        Some(prefix) => Err(Error::UnexpectedLayer(prefix)),
+    }
+}
 
 /// Parses a proton-only InChI (no chemical formula).
 ///
@@ -47,20 +51,59 @@ fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
         s = remainder;
         Some(IsotopeLayer {
             components: alloc::vec![IsotopeComponent { atoms: Vec::new(), hydrogens }],
+            stereochemistry: None,
         })
     } else {
         None
     };
 
-    if !s.is_empty() {
-        return Err(Error::UnrecognizedLayerPrefix(s.chars().next().unwrap_or('/')));
-    }
+    reject_leftover(s)?;
 
     Ok(InChI {
         main_layer: None,
         charge: None,
         proton,
         stereochemistry: None,
+        isotope,
+        fixed_hydrogen: None,
+        reconnected: None,
+        _version: core::marker::PhantomData,
+    })
+}
+
+/// Parses the layers of an InChI that has a chemical formula, in their fixed
+/// order.
+fn parse_with_formula<V: Version>(s: &str) -> Result<InChI<V>, Error<u16>> {
+    let (main_layer, mut layer_remainder) = MainLayer::consume_str(s)?;
+    let formula = main_layer.chemical_formula();
+
+    let charge = ChargeSubLayer::try_build_layer(&mut layer_remainder, formula)?;
+    let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
+    let stereochemistry = StereochemistryLayer::try_build(&mut layer_remainder, formula)?;
+    let mut isotope = IsotopeLayer::try_build_layer(&mut layer_remainder, (formula, None))?;
+    if let Some(isotope) = &mut isotope {
+        isotope.stereochemistry = StereochemistryLayer::try_build_isotopic(
+            &mut layer_remainder,
+            formula,
+            stereochemistry.as_ref(),
+        )?;
+    }
+
+    reject_leftover(layer_remainder)?;
+
+    let numbered_atoms = main_layer.numbered_atoms();
+    if let Some(stereochemistry) = &stereochemistry {
+        stereochemistry.check_atom_numbers(&numbered_atoms)?;
+    }
+    if let Some(isotope) = &isotope {
+        isotope.check_atom_numbers(&numbered_atoms)?;
+    }
+
+    Ok(InChI {
+        main_layer: Some(main_layer),
+        charge,
+        proton,
+        stereochemistry,
         isotope,
         fixed_hydrogen: None,
         reconnected: None,
@@ -87,79 +130,19 @@ impl<V: Version> FromStr for InChI<V> {
             return Err(Self::Err::MissingForwardSlash("Missing chemical formula forward slash"));
         };
 
-        // Proton-only InChIs have no chemical formula — just /p and optionally
+        // Proton-only InChIs have no chemical formula, just /p and optionally
         // /i
-        if s.starts_with(ProtonSublayer::PREFIX) {
-            return parse_proton_only(s);
-        }
-
-        // Parse the main layer (formula, connections, hydrogens).
-        // Remaining layers after the hydrogen layer are validated but not
-        // parsed yet.
-        let (main_layer, mut layer_remainder) = MainLayer::consume_str(s)?;
-
-        let charge =
-            ChargeSubLayer::try_build_layer(&mut layer_remainder, main_layer.chemical_formula())?;
-
-        let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
-
-        let double_bond = DoubleBondSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let tetrahedral = TetrahedralSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let allene = AlleneSublayer::try_build_layer(&mut layer_remainder, ())?;
-        let stereo_info =
-            StereoChemistryInformationSublayer::try_build_layer(&mut layer_remainder, ())?;
-
-        let stereochemistry = if double_bond.is_some()
-            || tetrahedral.is_some()
-            || allene.is_some()
-            || stereo_info.is_some()
-        {
-            Some(StereochemistryLayer { double_bond, tetrahedral, allene, stereo_info })
+        let inchi = if s.starts_with(ProtonSublayer::PREFIX) {
+            parse_proton_only(s)?
         } else {
-            None
+            parse_with_formula(s)?
         };
 
-        let isotope = IsotopeLayer::try_build_layer(
-            &mut layer_remainder,
-            (main_layer.chemical_formula(), None),
-        )?;
-
-        let numbered_atoms = main_layer.numbered_atoms();
-        if let Some(stereochemistry) = &stereochemistry {
-            stereochemistry.check_atom_numbers(&numbered_atoms)?;
+        // Splitting at '/' drops a final empty segment, so a trailing '/' is
+        // only visible on the whole input.
+        if s.ends_with('/') {
+            return Err(Error::EmptyLayer);
         }
-        if let Some(isotope) = &isotope {
-            isotope.check_atom_numbers(&numbered_atoms)?;
-        }
-
-        // Validate that every remaining segment starts with a known layer
-        // prefix.
-        if !layer_remainder.is_empty() {
-            for segment in layer_remainder.split('/') {
-                let Some(prefix) = segment.chars().next() else {
-                    return Err(Error::UnrecognizedLayerPrefix('/'));
-                };
-                if !crate::constants::KNOWN_LAYER_PREFIXES.contains(&prefix) {
-                    return Err(Error::UnrecognizedLayerPrefix(prefix));
-                }
-            }
-        }
-
-        Ok(InChI {
-            main_layer: Some(main_layer),
-            charge,
-            proton,
-            stereochemistry,
-            isotope,
-            fixed_hydrogen: None,
-            reconnected: None,
-            _version: core::marker::PhantomData,
-        })
+        Ok(inchi)
     }
 }

@@ -641,6 +641,68 @@ fn test_isotope_layer_may_name_a_bridging_hydrogen() {
 }
 
 #[test]
+fn test_isotopic_tetrahedral_stereo_is_kept_apart_from_main_stereo() {
+    let inchi: InChI = "InChI=1S/C6H14O6/c7-1-3(9)5(11)6(12)4(10)2-8/h3-12H,1-2H2/t3-,4+,5-,6-/m1/s1/i3+2/t3-,4+,5+,6+/m0"
+        .parse()
+        .expect("PubChem InChI with isotopic stereo should parse");
+    let main_stereo = inchi.stereochemistry().expect("main stereo layer");
+    assert_eq!(main_stereo.allene().expect("main /m").values(), &[Some(1)]);
+    let isotopic_stereo =
+        inchi.isotope().expect("isotope layer").stereochemistry().expect("isotopic stereo layer");
+    let centers = &isotopic_stereo.tetrahedral().expect("isotopic /t").components()[0];
+    assert_eq!(centers.len(), 4);
+    assert_eq!(centers[2].parity(), StereoParity::Plus);
+    assert_eq!(isotopic_stereo.allene().expect("isotopic /m").values(), &[Some(0)]);
+}
+
+#[test]
+fn test_isotopic_double_bond_stereo_without_main_stereo() {
+    let inchi: InChI = "InChI=1S/C5H10/c1-4-5(2)3/h4H,1-3H3/i2D3/b5-4-"
+        .parse()
+        .expect("PubChem InChI with isotopic double bond stereo should parse");
+    assert!(inchi.stereochemistry().is_none());
+    let bonds = &inchi
+        .isotope()
+        .and_then(|isotope| isotope.stereochemistry())
+        .and_then(|stereo| stereo.double_bond())
+        .expect("isotopic /b")
+        .components()[0];
+    assert_eq!((bonds[0].atom1(), bonds[0].atom2()), (4, 3));
+}
+
+#[test]
+fn test_isotopic_tetrahedral_abbreviation_copies_main_component() {
+    // `m` in the isotopic /t: the second component's isotopic stereo equals
+    // its main-layer stereo.
+    let inchi: InChI = "InChI=1S/C11H13NO4.C6H13NO2/c13-10(14)7-12-9(11(15)16)6-8-4-2-1-3-5-8;1-4(2)3-5(7)6(8)9/h1-5,9,12H,6-7H2,(H,13,14)(H,15,16);4-5H,3,7H2,1-2H3,(H,8,9)/t9-;5-/m00/s1/i7D;/t7?,9-;m"
+        .parse()
+        .expect("isotopic /t with the `m` abbreviation should parse");
+    let main_centers = inchi.stereochemistry().and_then(|stereo| stereo.tetrahedral()).unwrap();
+    let isotopic_centers = inchi
+        .isotope()
+        .and_then(|isotope| isotope.stereochemistry())
+        .and_then(|stereo| stereo.tetrahedral())
+        .unwrap();
+    assert_eq!(isotopic_centers.components()[0].len(), 2);
+    assert_eq!(isotopic_centers.components()[1], main_centers.components()[1]);
+}
+
+#[test]
+fn test_isotopic_double_bond_abbreviation_with_multiplier() {
+    // Constructed: `2m` covers both components of a 2-component isotopic /b.
+    let inchi: InChI = "InChI=1S/2C4H8/c2*1-3-4-2/h2*3-4H,1-2H3/b2*4-3+/i1D;/b2m"
+        .parse()
+        .expect("isotopic /b with `2m` should parse");
+    let main_bonds = inchi.stereochemistry().and_then(|stereo| stereo.double_bond()).unwrap();
+    let isotopic_bonds = inchi
+        .isotope()
+        .and_then(|isotope| isotope.stereochemistry())
+        .and_then(|stereo| stereo.double_bond())
+        .unwrap();
+    assert_eq!(isotopic_bonds.components(), main_bonds.components());
+}
+
+#[test]
 fn test_normal_inchi_has_main_layer() {
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
     assert!(inchi.main_layer().is_some());
