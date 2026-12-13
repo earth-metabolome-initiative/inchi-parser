@@ -102,6 +102,9 @@ pub enum AtomConnectionTokenError<Idx> {
     /// Illegal closing bracket before an opening one
     #[error("There was a closing bracket before an open one.")]
     ClosingBracketBeforeOpeningBracket,
+    /// A branch opened with '(' is not closed before the component ends
+    #[error("A branch opened with '(' is not closed")]
+    UnclosedBranch,
     /// If a comma appears before any edges
     #[error("Comma before any edge was added")]
     CommaBeforeAnyEdge,

@@ -72,8 +72,11 @@ impl<Idx: IndexLike> Iterator for ConnectionLayerTokenIter<'_, Idx> {
                 let mut branch_tokens = Vec::new();
                 let mut sub_tokens = Vec::new();
                 loop {
+                    let Some(next) = self.next() else {
+                        return Some(Err(AtomConnectionTokenError::UnclosedBranch));
+                    };
                     let sub_token =
-                        match self.next()? {
+                        match next {
                             Ok(sub_token) => sub_token,
                             Err(e) => match e {
                                 AtomConnectionTokenError::ClosingBracketBeforeOpeningBracket => {
