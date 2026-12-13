@@ -72,7 +72,7 @@ impl StereochemistryLayer {
     ) -> Result<Option<Self>, Error<u16>> {
         let double_bond = DoubleBondSublayer::try_build_layer(input, (formula, main_double_bond))?;
         let tetrahedral = TetrahedralSublayer::try_build_layer(input, (formula, main_tetrahedral))?;
-        let allene = AlleneSublayer::try_build_layer(input, ())?;
+        let allene = AlleneSublayer::try_build_layer(input, formula)?;
         let stereo_info = StereoChemistryInformationSublayer::try_build_layer(input, ())?;
 
         if double_bond.is_none()
@@ -281,13 +281,13 @@ impl PrefixFromStrWithContext for TetrahedralSublayer {}
 // --- AlleneSublayer ---
 
 impl FromStrWithContext for AlleneSublayer {
-    type Context<'a> = ();
+    type Context<'a> = &'a InChIFormula;
     type Input<'a> = &'a str;
     type Idx = u16;
 
     fn from_str_with_context(
         input: Self::Input<'_>,
-        _context: Self::Context<'_>,
+        formula: Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
         let s = input.strip_prefix(Self::PREFIX).ok_or(Error::WrongPrefix)?;
 
@@ -304,6 +304,10 @@ impl FromStrWithContext for AlleneSublayer {
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let formula_components = formula.number_of_mixtures();
+        if values.len() != formula_components {
+            return Err(Error::ComponentCountMismatch { layer: Self::PREFIX, formula_components });
+        }
 
         Ok(AlleneSublayer { values })
     }
@@ -510,67 +514,76 @@ mod tests {
 
     // --- /m tests ---
 
+    /// Returns a formula with `components` components, for the `/m` tests.
+    fn components(components: usize) -> InChIFormula {
+        formula(&["CH4", "C2H6", "C3H8", "C4H10"][..components].join("."))
+    }
+
+    fn parse_m(input: &str, formula_components: usize) -> Result<AlleneSublayer, Error<u16>> {
+        AlleneSublayer::from_str_with_context(input, &components(formula_components))
+    }
+
     #[test]
     fn test_m_zero() {
-        let result = AlleneSublayer::from_str_with_context("m0", ()).unwrap();
+        let result = parse_m("m0", 1).unwrap();
         assert_eq!(result.values, &[Some(0)]);
     }
 
     #[test]
     fn test_m_one() {
-        let result = AlleneSublayer::from_str_with_context("m1", ()).unwrap();
+        let result = parse_m("m1", 1).unwrap();
         assert_eq!(result.values, &[Some(1)]);
     }
 
     #[test]
     fn test_m_zero_dot() {
-        let result = AlleneSublayer::from_str_with_context("m0.", ()).unwrap();
+        let result = parse_m("m0.", 2).unwrap();
         assert_eq!(result.values, &[Some(0), None]);
     }
 
     #[test]
     fn test_m_one_dot() {
-        let result = AlleneSublayer::from_str_with_context("m1.", ()).unwrap();
+        let result = parse_m("m1.", 2).unwrap();
         assert_eq!(result.values, &[Some(1), None]);
     }
 
     #[test]
     fn test_m_two_digits_same_group() {
         // m00. → two components value 0 in first group, empty second group
-        let result = AlleneSublayer::from_str_with_context("m00.", ()).unwrap();
+        let result = parse_m("m00.", 3).unwrap();
         assert_eq!(result.values, &[Some(0), Some(0), None]);
     }
 
     #[test]
     fn test_m_two_digits_no_dot() {
         // m01 → two components: first 0, second 1
-        let result = AlleneSublayer::from_str_with_context("m01", ()).unwrap();
+        let result = parse_m("m01", 2).unwrap();
         assert_eq!(result.values, &[Some(0), Some(1)]);
     }
 
     #[test]
     fn test_m_empty_first_group() {
         // m.11 → first group empty, then two components value 1
-        let result = AlleneSublayer::from_str_with_context("m.11", ()).unwrap();
+        let result = parse_m("m.11", 3).unwrap();
         assert_eq!(result.values, &[None, Some(1), Some(1)]);
     }
 
     #[test]
     fn test_m_two_digits_trailing_dot() {
         // m11. → two components value 1, empty third group
-        let result = AlleneSublayer::from_str_with_context("m11.", ()).unwrap();
+        let result = parse_m("m11.", 3).unwrap();
         assert_eq!(result.values, &[Some(1), Some(1), None]);
     }
 
     #[test]
     fn test_m_wrong_prefix() {
-        let err = AlleneSublayer::from_str_with_context("s1", ()).unwrap_err();
+        let err = parse_m("s1", 1).unwrap_err();
         assert!(matches!(err, Error::WrongPrefix));
     }
 
     #[test]
     fn test_m_invalid_value() {
-        let err = AlleneSublayer::from_str_with_context("m2", ()).unwrap_err();
+        let err = parse_m("m2", 1).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('2')));
     }
 
@@ -722,27 +735,27 @@ mod tests {
     #[test]
     fn test_m_multiple_dots() {
         // m0..1 → four components: '0', no stereo, no stereo, '1'
-        let result = AlleneSublayer::from_str_with_context("m0..1", ()).unwrap();
+        let result = parse_m("m0..1", 4).unwrap();
         assert_eq!(result.values, &[Some(0), None, None, Some(1)]);
     }
 
     #[test]
     fn test_m_dot_between_values() {
         // m0.1 → three components, the middle one without stereo
-        let result = AlleneSublayer::from_str_with_context("m0.1", ()).unwrap();
+        let result = parse_m("m0.1", 3).unwrap();
         assert_eq!(result.values, &[Some(0), None, Some(1)]);
     }
 
     #[test]
     fn test_m_all_empty() {
         // m.. → two components, both without stereo
-        let result = AlleneSublayer::from_str_with_context("m..", ()).unwrap();
+        let result = parse_m("m..", 2).unwrap();
         assert_eq!(result.values, &[None, None]);
     }
 
     #[test]
     fn test_m_letter_rejected() {
-        let err = AlleneSublayer::from_str_with_context("ma", ()).unwrap_err();
+        let err = parse_m("ma", 1).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('a')));
     }
 
@@ -771,7 +784,7 @@ mod tests {
     #[test]
     fn test_m_try_build_layer_consumes_segment() {
         let mut input = "m0/s1";
-        let result = AlleneSublayer::try_build_layer(&mut input, ()).unwrap().unwrap();
+        let result = AlleneSublayer::try_build_layer(&mut input, &components(1)).unwrap().unwrap();
         assert_eq!(result.values, &[Some(0)]);
         assert_eq!(input, "s1"); // /m consumed
     }
