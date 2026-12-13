@@ -89,6 +89,7 @@ mod tests {
 
     use molecular_formulas::InChIFormula;
 
+    use super::sub_tokens::HydrogenLayerSubTokens;
     use crate::{
         errors::{Error, HydrogenLayerTokenError},
         inchi::main_layer::HydrogensSubLayer,
@@ -246,6 +247,82 @@ mod tests {
         let mg = &result.components[0].mobile_groups[0];
         assert_eq!(mg.count, 4);
         assert_eq!(mg.negative_count, 4);
+    }
+
+    fn token_error(h_layer: &str, ctx: &str) -> HydrogenLayerTokenError<u16> {
+        match parse(h_layer, ctx) {
+            Err(Error::HydrogenLayerTokenError(error)) => error,
+            other => panic!("{h_layer} gave {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_hydrogen_count_without_atom_numbers() {
+        assert_eq!(
+            token_error("h3H2H2,1H3", "C2H6O"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::H(2),
+                illegal: HydrogenLayerSubTokens::H(2),
+            }
+        );
+        assert_eq!(
+            token_error("h3H,2H2,1H3H", "C2H6O"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::H(3),
+                illegal: HydrogenLayerSubTokens::H(1),
+            }
+        );
+        assert_eq!(
+            token_error("h3H,H2,1H3", "C2H6O"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::Comma,
+                illegal: HydrogenLayerSubTokens::H(2),
+            }
+        );
+        assert_eq!(
+            token_error("hH,2H2,1H3", "C2H6O"),
+            HydrogenLayerTokenError::InvalidCharacter('H')
+        );
+    }
+
+    #[test]
+    fn test_comma_without_entries_on_both_sides() {
+        assert_eq!(
+            token_error("h,3H,2H2,1H3", "C2H6O"),
+            HydrogenLayerTokenError::InvalidCharacter(',')
+        );
+        assert_eq!(
+            token_error("h3H,,2H2,1H3", "C2H6O"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::Comma,
+                illegal: HydrogenLayerSubTokens::Comma,
+            }
+        );
+        for h_layer in ["h3H,2H2,1H3,", "h3H,2H2,1H3,;1H"] {
+            assert_eq!(
+                token_error(h_layer, "C2H6O.ClH"),
+                HydrogenLayerTokenError::UnexpectedEndOfInput(HydrogenLayerSubTokens::Comma),
+                "{h_layer}"
+            );
+        }
+        assert_eq!(
+            token_error("h1H3,(H,3,4),", "C2H4O2"),
+            HydrogenLayerTokenError::UnexpectedEndOfInput(HydrogenLayerSubTokens::Comma)
+        );
+        assert_eq!(
+            token_error("h1H3,(H,,3,4)", "C2H4O2"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::SharedHydrogens { count: 1, negative_count: 0 },
+                illegal: HydrogenLayerSubTokens::Comma,
+            }
+        );
+        assert_eq!(
+            token_error("h1H3,(H,3,4,)", "C2H4O2"),
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens {
+                previous: HydrogenLayerSubTokens::Comma,
+                illegal: HydrogenLayerSubTokens::CloseParenthesis,
+            }
+        );
     }
 
     #[test]
