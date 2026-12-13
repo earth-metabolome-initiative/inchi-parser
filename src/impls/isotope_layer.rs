@@ -13,28 +13,15 @@ use crate::{
     },
 };
 
-/// Parses hydrogen isotope specs from a segment like `hD2`, `hT`, `hDT3`.
+/// Parses hydrogen isotope specs from a segment like `hD2`, `hT`, `hT3D`.
 pub(crate) fn parse_h_isotope_segment(s: &str) -> Result<Vec<IsotopeHydrogen>, Error<u16>> {
     let s = s.strip_prefix('h').ok_or(Error::InvalidIsotopeValue('h'))?;
-    let mut hydrogens = Vec::new();
     let mut chars = s.chars().peekable();
-
-    while chars.peek().is_some() {
-        let isotope = match chars.next() {
-            Some('D') => HydrogenIsotope::D,
-            Some('T') => HydrogenIsotope::T,
-            Some('H') => HydrogenIsotope::H1,
-            Some(c) => return Err(Error::InvalidIsotopeValue(c)),
-            None => unreachable!(),
-        };
-        let count = try_fold_number::<u16, BaselineDigit, _>(&mut chars)
-            .transpose()
-            .map_err(|_| Error::InvalidIsotopeValue('0'))?
-            .unwrap_or(1);
-        hydrogens.push(IsotopeHydrogen { isotope, count });
+    let hydrogens = parse_inline_h_isotopes(&mut chars)?;
+    match chars.next() {
+        Some(c) => Err(Error::InvalidIsotopeValue(c)),
+        None => Ok(hydrogens),
     }
-
-    Ok(hydrogens)
 }
 
 /// Parses a mass shift value like `+1`, `-3`, `+0`.
@@ -73,19 +60,27 @@ fn parse_mass_shift(
     }
 }
 
-/// Parses inline hydrogen isotope designations (D, T, H with optional count)
-/// from a peekable char iterator.
+/// Parses hydrogen isotope designations (T, D, H with optional count) from a
+/// peekable char iterator, stopping at the first other character. InChI
+/// writes each letter at most once, tritium first, then deuterium, then
+/// protium.
 fn parse_inline_h_isotopes(
     chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
 ) -> Result<Vec<IsotopeHydrogen>, Error<u16>> {
     let mut hydrogens = Vec::new();
+    // The position in the order T, D, H that the next letter may take.
+    let mut next_position = 0;
     while let Some(&c) = chars.peek() {
-        let isotope = match c {
-            'D' => HydrogenIsotope::D,
-            'T' => HydrogenIsotope::T,
-            'H' => HydrogenIsotope::H1,
+        let (isotope, position) = match c {
+            'T' => (HydrogenIsotope::T, 0),
+            'D' => (HydrogenIsotope::D, 1),
+            'H' => (HydrogenIsotope::H1, 2),
             _ => break,
         };
+        if position < next_position {
+            return Err(Error::InvalidIsotopeValue(c));
+        }
+        next_position = position + 1;
         chars.next();
         let count = try_fold_number::<u16, BaselineDigit, _>(chars)
             .transpose()
@@ -370,13 +365,40 @@ mod tests {
 
     #[test]
     fn test_multiple_h_isotopes() {
-        // hDT3 → D×1 then T×3
-        let result = parse("i", Some("hDT3"), "H2O").unwrap();
+        // hT3D → T×3 then D×1, InChI writing tritium before deuterium
+        let result = parse("i", Some("hT3D"), "H2O").unwrap();
         assert_eq!(result.components[0].hydrogens.len(), 2);
-        assert_eq!(result.components[0].hydrogens[0].isotope, HydrogenIsotope::D);
-        assert_eq!(result.components[0].hydrogens[0].count, 1);
-        assert_eq!(result.components[0].hydrogens[1].isotope, HydrogenIsotope::T);
-        assert_eq!(result.components[0].hydrogens[1].count, 3);
+        assert_eq!(result.components[0].hydrogens[0].isotope, HydrogenIsotope::T);
+        assert_eq!(result.components[0].hydrogens[0].count, 3);
+        assert_eq!(result.components[0].hydrogens[1].isotope, HydrogenIsotope::D);
+        assert_eq!(result.components[0].hydrogens[1].count, 1);
+    }
+
+    #[test]
+    fn test_hydrogen_isotopes_once_each_tritium_first() {
+        // InChI writes T, D and H at most once each, in that order, as in
+        // `/i1TDH` for CH(D)(T)OH and `/i/hTD` for HDO with tritium.
+        for (layer, h_segment) in
+            [("i1TDH", None), ("i1TD2", None), ("i1+1T2D", None), ("i", Some("hTD"))]
+        {
+            assert!(parse(layer, h_segment, "CH4").is_ok(), "{layer} {h_segment:?}");
+        }
+        for (layer, h_segment, letter) in [
+            ("i1D2D", None, 'D'),
+            ("i1TT", None, 'T'),
+            ("i1HD", None, 'D'),
+            ("i1D2T", None, 'T'),
+            ("i1+1DT", None, 'T'),
+            ("i", Some("hDT"), 'T'),
+            ("i", Some("hDD"), 'D'),
+            ("i", Some("hHD"), 'D'),
+        ] {
+            assert_eq!(
+                parse(layer, h_segment, "CH4"),
+                Err(Error::InvalidIsotopeValue(letter)),
+                "{layer} {h_segment:?}"
+            );
+        }
     }
 
     #[test]
