@@ -39,7 +39,7 @@ where
 }
 
 /// Iterator over the `Token`s found in a provided string.
-pub(super) struct ConnectionLayerSubTokenIter<'a, Idx> {
+pub(crate) struct ConnectionLayerSubTokenIter<'a, Idx> {
     /// The peekable chars iterator
     chars: core::iter::Peekable<Chars<'a>>,
     /// Phantom data for the index type

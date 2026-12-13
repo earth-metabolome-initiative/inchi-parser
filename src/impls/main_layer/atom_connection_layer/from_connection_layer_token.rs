@@ -1,5 +1,5 @@
-//! Parses a validated iterator of connection layer tokens into a vector of
-//! edges.
+//! Reads the bonds of one connection layer component in a single pass over
+//! its sub-tokens.
 
 use alloc::vec::Vec;
 use core::str::Chars;
@@ -7,7 +7,7 @@ use core::str::Chars;
 use crate::{
     errors::AtomConnectionTokenError,
     impls::main_layer::atom_connection_layer::connection_layer_token_iter::{
-        ConnectionLayerSubToken, ConnectionLayerToken, ConnectionLayerTokenIter,
+        ConnectionLayerSubToken, ConnectionLayerSubTokenIter,
     },
     traits::IndexLike,
 };
@@ -15,12 +15,12 @@ use crate::{
 pub(super) trait FromConnectionLayer: Sized {
     /// Index type used in the edges.
     type AtomIndex: IndexLike;
-    /// Parses a validated iterator of connection layer tokens into a vector of
-    /// edges.
+    /// Parses the connection layer text of one component into a vector of
+    /// edges, with 0-based atom indices, lower index first.
     ///
     /// # Arguments
     ///
-    /// * `tokens` - A string slice representing the connection layer tokens.
+    /// * `tokens` - The characters of the component's connection text.
     /// * `num_atoms` - The number of atoms in the component, hydrogens
     ///   included.
     ///
@@ -54,55 +54,65 @@ fn add_edge<Idx: IndexLike>(
     Ok(())
 }
 
-fn parse_token<Idx: IndexLike>(
-    last_atom: Option<Idx>,
-    token: ConnectionLayerToken<Idx>,
-    num_atoms: usize,
-    edges: &mut Vec<(Idx, Idx)>,
-) -> Result<Idx, AtomConnectionTokenError<Idx>> {
-    Ok(match token {
-        ConnectionLayerToken::Atom(current_atom) => {
-            if current_atom.as_() > num_atoms {
-                return Err(AtomConnectionTokenError::AtomIndexOutOfBounds {
-                    index: current_atom,
-                    num_atoms,
-                });
-            }
-            if let Some(last) = last_atom {
-                add_edge(last, current_atom, edges)?;
-            }
-            current_atom
-        }
-        ConnectionLayerToken::Branch(branch) => {
-            let Some(last_atom) = last_atom else {
-                return Err(AtomConnectionTokenError::IllegalStartingToken(
-                    ConnectionLayerSubToken::OpenParenthesis,
-                ));
-            };
-            for sub_branch in branch {
-                let mut branch_last_atom = last_atom;
-                for sub_token in sub_branch {
-                    branch_last_atom =
-                        parse_token(Some(branch_last_atom), sub_token, num_atoms, edges)?;
-                }
-            }
-            last_atom
-        }
-    })
-}
-
 impl<Idx: IndexLike> FromConnectionLayer for Vec<(Idx, Idx)> {
     type AtomIndex = Idx;
     fn from_connection_layer_token(
         tokens: core::iter::Peekable<Chars<'_>>,
         num_atoms: usize,
     ) -> Result<Self, AtomConnectionTokenError<Self::AtomIndex>> {
-        let mut edges = Vec::new();
-        let iter: ConnectionLayerTokenIter<Idx> = tokens.into();
+        // Every bond ends at an atom number written after one of `-`, `(`,
+        // `,` or `)`, so these characters bound the number of bonds.
+        let mut edges = Vec::with_capacity(tokens.clone().filter(|c| !c.is_ascii_digit()).count());
+        // The atom each open branch starts from, innermost last.
+        let mut branch_roots: Vec<Idx> = Vec::new();
+        // The atom the next atom number bonds to.
         let mut last_atom: Option<Idx> = None;
-        for maybe_token in iter {
-            let token = maybe_token?;
-            last_atom = Some(parse_token(last_atom, token, num_atoms, &mut edges)?);
+        for sub_token in ConnectionLayerSubTokenIter::from(tokens) {
+            match sub_token? {
+                ConnectionLayerSubToken::Index(atom) => {
+                    if atom.as_() > num_atoms {
+                        return Err(AtomConnectionTokenError::AtomIndexOutOfBounds {
+                            index: atom,
+                            num_atoms,
+                        });
+                    }
+                    if let Some(last) = last_atom {
+                        add_edge(last, atom, &mut edges)?;
+                    }
+                    last_atom = Some(atom);
+                }
+                // A dash joins two atoms, so it cannot open a component.
+                ConnectionLayerSubToken::Dash => {
+                    if last_atom.is_none() {
+                        return Err(AtomConnectionTokenError::IllegalStartingToken(
+                            ConnectionLayerSubToken::Dash,
+                        ));
+                    }
+                }
+                ConnectionLayerSubToken::OpenParenthesis => {
+                    let Some(root) = last_atom else {
+                        return Err(AtomConnectionTokenError::IllegalStartingToken(
+                            ConnectionLayerSubToken::OpenParenthesis,
+                        ));
+                    };
+                    branch_roots.push(root);
+                }
+                ConnectionLayerSubToken::Comma => {
+                    let Some(&root) = branch_roots.last() else {
+                        return Err(AtomConnectionTokenError::CommaBeforeAnyEdge);
+                    };
+                    last_atom = Some(root);
+                }
+                ConnectionLayerSubToken::CloseParenthesis => {
+                    let Some(root) = branch_roots.pop() else {
+                        return Err(AtomConnectionTokenError::ClosingBracketBeforeOpeningBracket);
+                    };
+                    last_atom = Some(root);
+                }
+            }
+        }
+        if !branch_roots.is_empty() {
+            return Err(AtomConnectionTokenError::UnclosedBranch);
         }
 
         Ok(edges)
