@@ -177,6 +177,19 @@ fn test_mobile_hydrogen_group_needs_two_atoms() {
 }
 
 #[test]
+fn test_hydrogen_molecule_numbers_one_atom() {
+    // InChI writes H2 as atom 1 carrying one hydrogen (`/h1H`).
+    let result = "InChI=1S/H2/h2H".parse::<InChI>();
+    assert_eq!(
+        result,
+        Err(Error::HydrogenLayerTokenError(HydrogenLayerTokenError::AtomIndexOutOfBounds {
+            index: 2,
+            num_atoms: 1,
+        }))
+    );
+}
+
+#[test]
 fn test_connection_component_starting_with_a_dash() {
     for inchi in
         ["InChI=1S/C2H6O/c-1-2-3/h3H,2H2,1H3", "InChI=1S/C2H6O.CH4O/c1-2-3;-1-2/h3H,2H2,1H3;2H,1H3"]
