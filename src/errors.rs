@@ -57,8 +57,9 @@ pub enum Error<Idx> {
     /// A layer is out of order, repeated or not part of a standard InChI
     #[error("Layer '{0}' is out of order, repeated or not part of a standard InChI")]
     UnexpectedLayer(char),
-    /// Two '/' follow each other or the InChI ends with '/'
-    #[error("Empty layer between two '/' or at the end")]
+    /// Two '/' follow each other, the InChI ends with '/', or a `/p` layer
+    /// has no proton count
+    #[error("Empty layer")]
     EmptyLayer,
     /// An atom number in the stereo or isotope layers exceeds the atom count
     /// of its component
