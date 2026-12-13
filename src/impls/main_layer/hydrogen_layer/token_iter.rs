@@ -25,6 +25,35 @@ fn validate_atom_index<Idx: IndexLike>(
     Ok(zero_based)
 }
 
+/// Checks that `token` may follow `previous`, the token before it in the
+/// component or `None` at its start. Inside a mobile group a comma follows an
+/// atom number and the closing parenthesis does not follow a comma. Outside,
+/// a comma follows an atom number, a hydrogen count or a mobile group, and a
+/// hydrogen count follows an atom number.
+fn check_order<Idx>(
+    previous: Option<HydrogenLayerSubTokens<Idx>>,
+    token: HydrogenLayerSubTokens<Idx>,
+    in_mobile: bool,
+) -> Result<(), HydrogenLayerTokenError<Idx>> {
+    use HydrogenLayerSubTokens::{CloseParenthesis, Comma, H, Index, Range};
+    let (allowed, letter) = match token {
+        Comma if in_mobile => (matches!(previous, Some(Index(_))), ','),
+        CloseParenthesis if in_mobile => (!matches!(previous, Some(Comma)), ')'),
+        Comma => (matches!(previous, Some(Index(_) | Range(_) | H(_) | CloseParenthesis)), ','),
+        H(_) if !in_mobile => (matches!(previous, Some(Index(_) | Range(_))), 'H'),
+        _ => (true, ' '),
+    };
+    if allowed {
+        return Ok(());
+    }
+    Err(match previous {
+        Some(previous) => {
+            HydrogenLayerTokenError::IllegalConsecutiveSubTokens { previous, illegal: token }
+        }
+        None => HydrogenLayerTokenError::InvalidCharacter(letter),
+    })
+}
+
 /// Parses one component string (after stripping any `n*` prefix) into a
 /// [`HydrogenComponent`].
 ///
@@ -52,9 +81,11 @@ where
     let mut mobile_atoms: Vec<Idx> = Vec::new();
 
     let iter = HydrogenLayerSubTokenIter::<Idx>::from(input);
+    let mut previous: Option<HydrogenLayerSubTokens<Idx>> = None;
 
     for result in iter {
         let token = result?;
+        check_order(previous, token, in_mobile)?;
         if in_mobile {
             match token {
                 HydrogenLayerSubTokens::Comma => {
@@ -145,21 +176,27 @@ where
                 }
             }
         }
+        previous = Some(token);
     }
 
-    // Unclosed mobile group
-    if in_mobile {
-        return Err(HydrogenLayerTokenError::UnexpectedEndOfInput(
-            HydrogenLayerSubTokens::CloseParenthesis,
-        ));
-    }
-
-    // Pending atoms without a following H token
-    if let Some(&last) = atom_buf.last() {
-        return Err(HydrogenLayerTokenError::UnexpectedEndOfInput(HydrogenLayerSubTokens::Index(
-            last,
-        )));
-    }
-
+    check_end(in_mobile, atom_buf.last().copied(), previous)?;
     Ok(HydrogenComponent { fixed_h, mobile_groups })
+}
+
+/// Checks that a component does not stop inside a mobile group, after atom
+/// numbers still waiting for their hydrogen count (`pending_atom` is the last
+/// of them), or after a comma.
+fn check_end<Idx: PartialEq>(
+    in_mobile: bool,
+    pending_atom: Option<Idx>,
+    previous: Option<HydrogenLayerSubTokens<Idx>>,
+) -> Result<(), HydrogenLayerTokenError<Idx>> {
+    let cut_short = if in_mobile {
+        Some(HydrogenLayerSubTokens::CloseParenthesis)
+    } else if let Some(atom) = pending_atom {
+        Some(HydrogenLayerSubTokens::Index(atom))
+    } else {
+        previous.filter(|token| *token == HydrogenLayerSubTokens::Comma)
+    };
+    cut_short.map_or(Ok(()), |token| Err(HydrogenLayerTokenError::UnexpectedEndOfInput(token)))
 }
