@@ -72,6 +72,22 @@ fn test_unclosed_branch() {
 }
 
 #[test]
+fn test_inverted_stereo_needs_one_value_per_component() {
+    for (inchi, formula_components) in [
+        ("InChI=1S/C4H10O/c1-3-4(2)5/h4-5H,3H2,1-2H3/t4-/m00/s1", 1),
+        ("InChI=1S/C4H10O/c1-3-4(2)5/h4-5H,3H2,1-2H3/t4-/m0./s1", 1),
+        ("InChI=1S/C4H10O/c1-3-4(2)5/h4-5H,3H2,1-2H3/t4-/m/s1", 1),
+        ("InChI=1S/2C4H10O/c2*1-3-4(2)5/h2*4-5H,3H2,1-2H3/t2*4-/m0/s1", 2),
+    ] {
+        assert_eq!(
+            inchi.parse::<InChI>(),
+            Err(Error::ComponentCountMismatch { layer: 'm', formula_components }),
+            "{inchi}"
+        );
+    }
+}
+
+#[test]
 fn test_self_loop_comma() {
     let inchi_str = "InChI=1S/C16H25NS/c1-12(2)13-7-5-8-15(3)9-6-10-16(4,16(13)15)17-11-18/h13-14H,1,5-10H2,2-4H3/t13-,14-,15+,16-/m1/s1";
     let result = inchi_str.parse::<InChI>();
