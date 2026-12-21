@@ -139,6 +139,63 @@ fn test_formula_more_components_than_h_layer() {
 }
 
 #[test]
+fn test_unknown_trailing_segment_is_rejected() {
+    let result = "InChI=1S/CH4/h1H4/zzz".parse::<InChI>();
+    assert!(matches!(result, Err(Error::UnrecognizedLayerPrefix('z'))), "{result:?}");
+}
+
+#[test]
+fn test_tetrahedral_before_double_bond_is_rejected() {
+    let result = "InChI=1S/C4H8/c1-3-4-2/h3-4H,1-2H3/t3-/b4-3+".parse::<InChI>();
+    assert!(matches!(result, Err(Error::UnrecognizedLayerPrefix('b'))), "{result:?}");
+}
+
+#[test]
+fn test_charge_after_proton_is_rejected() {
+    let result = "InChI=1S/Na/q+1/p+1".parse::<InChI>();
+    assert!(result.is_ok(), "{result:?}");
+    let result = "InChI=1S/Na/p+1/q+1".parse::<InChI>();
+    assert!(matches!(result, Err(Error::UnrecognizedLayerPrefix('q'))), "{result:?}");
+}
+
+#[test]
+fn test_fixed_h_layer_is_rejected() {
+    let result = "InChI=1S/CH4/h1H4/f/h1H4".parse::<InChI>();
+    assert!(matches!(result, Err(Error::UnrecognizedLayerPrefix('f'))), "{result:?}");
+}
+
+#[test]
+fn test_reconnected_layer_is_rejected() {
+    let result = "InChI=1S/CH4/h1H4/r/c1".parse::<InChI>();
+    assert!(matches!(result, Err(Error::UnrecognizedLayerPrefix('r'))), "{result:?}");
+}
+
+#[test]
+fn test_trailing_whitespace_is_rejected() {
+    for s in [
+        "InChI=1S/CH4/h1H4 ",
+        "InChI=1S/CH4 ",
+        "InChI=1S/CH4/h1H4\n",
+        "InChI=1S/C6H8O6/c7-1-2(8)5-3(9)4(10)6(11)12-5/h2,5,7-10H,1H2/t2-,5+/m0/s1 ",
+        "InChI=1S/p+1 ",
+    ] {
+        assert!(s.parse::<InChI>().is_err(), "{s:?} should be rejected");
+    }
+}
+
+#[test]
+fn test_trailing_slash_is_rejected() {
+    for s in ["InChI=1S/CH4/", "InChI=1S/CH4/h1H4/", "InChI=1S/p+1/"] {
+        assert!(s.parse::<InChI>().is_err(), "{s:?} should be rejected");
+    }
+}
+
+#[test]
+fn test_proton_only_still_parses() {
+    assert!("InChI=1S/p+1".parse::<InChI>().is_ok());
+}
+
+#[test]
 fn test_zero_charge_and_proton_rejected() {
     for body in ["/q+0", "/q-0", "/q;+0", "/p", "/p+0", "/p-0"] {
         let s = format!("InChI=1S/ClH.Na/h1H;{body}");
