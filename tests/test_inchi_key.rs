@@ -84,6 +84,15 @@ fn unparsable_text_returns_the_parse_error() {
     assert_eq!(InChIKey::from_inchi(text).unwrap_err(), expected);
 }
 
+#[test]
+fn isotopic_stereo_changes_the_stereo_isotope_block() {
+    let base = "InChI=1S/C9H18O/c1-5-7(2)8(3)6-9(4)10/h9-10H,5-6H2,1-4H3/b8-7-/t9-/m0/s1/i10D";
+    let with_stereo = InChIKey::from_inchi(&format!("{base}/b8-7+/t9+/m1/s1")).unwrap();
+    let without = InChIKey::from_inchi(base).unwrap();
+    assert_eq!(with_stereo.skeleton_block(), without.skeleton_block());
+    assert_ne!(with_stereo.stereo_isotope_block(), without.stereo_isotope_block());
+}
+
 const GLYCINE: &str = "InChI=1S/C2H5NO2/c3-1-2(4)5/h1,3H2,(H,4,5)";
 
 const INCHI_TO_KEY: &[(&str, &str)] = &[

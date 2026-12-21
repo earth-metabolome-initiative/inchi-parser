@@ -203,3 +203,12 @@ fn test_zero_charge_and_proton_rejected() {
         assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
     }
 }
+
+#[test]
+fn test_isotopic_stereo_out_of_order_rejected() {
+    let base = "InChI=1S/C9H18O/c1-5-7(2)8(3)6-9(4)10/h9-10H,5-6H2,1-4H3/b8-7-/t9-/m0/s1/i10D";
+    for tail in ["/t9+/b8-7+", "/m1/t9+", "/s1/m1", "/t9+/m1/s1/b8-7+"] {
+        let s = format!("{base}{tail}");
+        assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
+    }
+}

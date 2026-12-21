@@ -50,6 +50,7 @@ fn parse_proton_only<V: Version>(full: &str) -> Result<InChI<V>, Error<u16>> {
         s = remainder;
         Some(IsotopicLayer {
             components: alloc::vec![IsotopeComponent { atoms: Vec::new(), hydrogens }],
+            stereochemistry: None,
         })
     } else {
         None
@@ -139,12 +140,14 @@ impl<V: Version> FromStr for InChI<V> {
         let stereochemistry =
             parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula())?;
 
-        let isotopic = IsotopicLayer::try_build_layer(
+        let mut isotopic = IsotopicLayer::try_build_layer(
             &mut layer_remainder,
             (main_layer.chemical_formula(), None),
         )?;
-        // Ticket 07: the isotopic stereochemistry layer (`/b /t /m /s`) is read
-        // here with `parse_stereochemistry`, after the isotopic `/h`.
+        if let Some(isotopic) = &mut isotopic {
+            isotopic.stereochemistry =
+                parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula())?;
+        }
 
         reject_leftover(layer_remainder)?;
         reject_trailing_slash(s)?;
