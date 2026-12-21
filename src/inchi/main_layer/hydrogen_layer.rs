@@ -17,8 +17,8 @@ pub(crate) struct MobileHydrogenGroup<Idx = u16> {
 
 /// Hydrogen data for one molecular component.
 ///
-/// `fixed_h[i]` is indexed by **0-based atom index** within this component.
-/// The value is the number of fixed hydrogens on atom `i`.
+/// `immobile_hydrogens[i]` is indexed by **0-based atom index** within this component.
+/// The value is the number of immobile hydrogens on atom `i`.
 /// `0` means "not mentioned in `/h`" — atoms with 0 H are absent from the
 /// layer.
 ///
@@ -26,9 +26,9 @@ pub(crate) struct MobileHydrogenGroup<Idx = u16> {
 /// not an atom index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HydrogenComponent<Idx = u16> {
-    /// Per-atom fixed hydrogen counts, indexed by 0-based atom index.
-    /// `0` means no fixed hydrogens.
-    pub(crate) fixed_h: Vec<u8>,
+    /// Per-atom immobile hydrogen counts, indexed by 0-based atom index.
+    /// `0` means no immobile hydrogens.
+    pub(crate) immobile_hydrogens: Vec<u8>,
     /// Mobile hydrogen groups for this component.
     pub(crate) mobile_groups: Vec<MobileHydrogenGroup<Idx>>,
 }

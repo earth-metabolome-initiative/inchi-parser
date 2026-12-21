@@ -100,13 +100,13 @@ impl Prefix for TetrahedralSublayer {
     const PREFIX: char = 't';
 }
 
-/// Allene/mirror sublayer: per-component 0/1 values.
+/// Inverted stereo flag sublayer (`/m`): per-component 0/1 values.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AlleneSublayer {
+pub struct InvertedStereoFlagSublayer {
     pub(crate) values: Vec<Option<u8>>,
 }
 
-impl AlleneSublayer {
+impl InvertedStereoFlagSublayer {
     /// Returns the per-component values.
     #[must_use]
     pub fn values(&self) -> &[Option<u8>] {
@@ -114,7 +114,7 @@ impl AlleneSublayer {
     }
 }
 
-impl Prefix for AlleneSublayer {
+impl Prefix for InvertedStereoFlagSublayer {
     const PREFIX: char = 'm';
 }
 
@@ -141,7 +141,7 @@ impl Prefix for StereoChemistryInformationSublayer {
 pub struct StereochemistryLayer {
     pub(crate) double_bond: Option<DoubleBondSublayer>,
     pub(crate) tetrahedral: Option<TetrahedralSublayer>,
-    pub(crate) allene: Option<AlleneSublayer>,
+    pub(crate) inverted_stereo_flag: Option<InvertedStereoFlagSublayer>,
     pub(crate) stereo_info: Option<StereoChemistryInformationSublayer>,
 }
 
@@ -158,10 +158,10 @@ impl StereochemistryLayer {
         self.tetrahedral.as_ref()
     }
 
-    /// Returns the allene/mirror sublayer, if present.
+    /// Returns the inverted_stereo_flag/mirror sublayer, if present.
     #[must_use]
-    pub fn allene(&self) -> Option<&AlleneSublayer> {
-        self.allene.as_ref()
+    pub fn inverted_stereo_flag(&self) -> Option<&InvertedStereoFlagSublayer> {
+        self.inverted_stereo_flag.as_ref()
     }
 
     /// Returns the stereo type sublayer, if present.

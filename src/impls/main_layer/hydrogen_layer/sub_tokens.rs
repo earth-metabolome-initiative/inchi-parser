@@ -151,7 +151,7 @@ where
             return Some(Ok(HydrogenLayerSubTokens::Index(n)));
         }
 
-        // Handle 'H' (fixed hydrogen marker, always outside parentheses at this
+        // Handle 'H' (immobile hydrogen marker, always outside parentheses at this
         // point)
         if let Some(true) = self.peek_is_hydrogen() {
             self.chars.next(); // consume 'H'

@@ -4,12 +4,12 @@ use core::str::FromStr;
 use crate::{
     errors::Error,
     inchi::{
-        InChI, IsotopeLayer, MainLayer,
+        InChI, IsotopicLayer, MainLayer,
         charge_layer::ChargeSubLayer,
-        isotope_layer::IsotopeComponent,
+        isotopic_layer::IsotopeComponent,
         proton_layer::ProtonSublayer,
         stereochemistry_layer::{
-            AlleneSublayer, DoubleBondSublayer, StereoChemistryInformationSublayer,
+            DoubleBondSublayer, InvertedStereoFlagSublayer, StereoChemistryInformationSublayer,
             StereochemistryLayer, TetrahedralSublayer,
         },
     },
@@ -23,13 +23,13 @@ use crate::{
 /// Parses a proton-only InChI (no chemical formula).
 ///
 /// After the `/` separator, the input starts with `p` and may optionally
-/// include an isotope layer in the form `/i/hXY`.
+/// include an isotopic layer in the form `/i/hXY`.
 fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
     let proton = ProtonSublayer::try_build_layer(&mut s, ())?;
 
-    // Parse optional isotope layer: only `/i/hXY` form is valid here
+    // Parse optional isotopic layer: only `/i/hXY` form is valid here
     // (empty atom body + hydrogen isotope sublayer).
-    let isotope = if s.starts_with(IsotopeLayer::PREFIX) {
+    let isotopic = if s.starts_with(IsotopicLayer::PREFIX) {
         // Consume the "i" segment
         let (_, mut remainder) = s.split_once('/').unwrap_or((s, ""));
 
@@ -39,13 +39,13 @@ fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
         {
             let (h_seg, rest) = remainder.split_once('/').unwrap_or((remainder, ""));
             remainder = rest;
-            super::isotope_layer::parse_h_isotope_segment(h_seg)?
+            super::isotopic_layer::parse_h_isotope_segment(h_seg)?
         } else {
             Vec::new()
         };
 
         s = remainder;
-        Some(IsotopeLayer {
+        Some(IsotopicLayer {
             components: alloc::vec![IsotopeComponent { atoms: Vec::new(), hydrogens }],
         })
     } else {
@@ -61,9 +61,7 @@ fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
         charge: None,
         proton,
         stereochemistry: None,
-        isotope,
-        fixed_hydrogen: None,
-        reconnected: None,
+        isotopic,
         _version: core::marker::PhantomData,
     })
 }
@@ -111,21 +109,27 @@ impl<V: Version> FromStr for InChI<V> {
             &mut layer_remainder,
             main_layer.chemical_formula(),
         )?;
-        let allene = AlleneSublayer::try_build_layer(&mut layer_remainder, ())?;
+        let inverted_stereo_flag =
+            InvertedStereoFlagSublayer::try_build_layer(&mut layer_remainder, ())?;
         let stereo_info =
             StereoChemistryInformationSublayer::try_build_layer(&mut layer_remainder, ())?;
 
         let stereochemistry = if double_bond.is_some()
             || tetrahedral.is_some()
-            || allene.is_some()
+            || inverted_stereo_flag.is_some()
             || stereo_info.is_some()
         {
-            Some(StereochemistryLayer { double_bond, tetrahedral, allene, stereo_info })
+            Some(StereochemistryLayer {
+                double_bond,
+                tetrahedral,
+                inverted_stereo_flag,
+                stereo_info,
+            })
         } else {
             None
         };
 
-        let isotope = IsotopeLayer::try_build_layer(
+        let isotopic = IsotopicLayer::try_build_layer(
             &mut layer_remainder,
             (main_layer.chemical_formula(), None),
         )?;
@@ -148,9 +152,7 @@ impl<V: Version> FromStr for InChI<V> {
             charge,
             proton,
             stereochemistry,
-            isotope,
-            fixed_hydrogen: None,
-            reconnected: None,
+            isotopic,
             _version: core::marker::PhantomData,
         })
     }
