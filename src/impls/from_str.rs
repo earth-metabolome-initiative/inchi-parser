@@ -1,6 +1,8 @@
 use alloc::vec::Vec;
 use core::str::FromStr;
 
+use molecular_formulas::InChIFormula;
+
 use crate::{
     errors::Error,
     inchi::{
@@ -24,7 +26,8 @@ use crate::{
 ///
 /// After the `/` separator, the input starts with `p` and may optionally
 /// include an isotopic layer in the form `/i/hXY`.
-fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
+fn parse_proton_only<V: Version>(full: &str) -> Result<InChI<V>, Error<u16>> {
+    let mut s = full;
     let proton = ProtonSublayer::try_build_layer(&mut s, ())?;
 
     // Parse optional isotopic layer: only `/i/hXY` form is valid here
@@ -52,9 +55,8 @@ fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
         None
     };
 
-    if !s.is_empty() {
-        return Err(Error::UnrecognizedLayerPrefix(s.chars().next().unwrap_or('/')));
-    }
+    reject_leftover(s)?;
+    reject_trailing_slash(full)?;
 
     Ok(InChI {
         main_layer: None,
@@ -64,6 +66,39 @@ fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
         isotopic,
         _version: core::marker::PhantomData,
     })
+}
+
+/// Fails if any segment was not consumed by the layers read so far.
+fn reject_leftover(s: &str) -> Result<(), Error<u16>> {
+    match s.chars().next() {
+        None => Ok(()),
+        Some(prefix) => Err(Error::UnrecognizedLayerPrefix(prefix)),
+    }
+}
+
+/// Segment splitting swallows a final `/`, so it is checked on the full input.
+fn reject_trailing_slash(s: &str) -> Result<(), Error<u16>> {
+    if s.ends_with('/') { Err(Error::UnrecognizedLayerPrefix('/')) } else { Ok(()) }
+}
+
+/// Reads the `/b`, `/t`, `/m`, `/s` sublayers, in that order.
+fn parse_stereochemistry(
+    s: &mut &str,
+    formula: &InChIFormula,
+) -> Result<Option<StereochemistryLayer>, Error<u16>> {
+    let double_bond = DoubleBondSublayer::try_build_layer(s, formula)?;
+    let tetrahedral = TetrahedralSublayer::try_build_layer(s, formula)?;
+    let inverted_stereo_flag = InvertedStereoFlagSublayer::try_build_layer(s, ())?;
+    let stereo_info = StereoChemistryInformationSublayer::try_build_layer(s, ())?;
+
+    if double_bond.is_none()
+        && tetrahedral.is_none()
+        && inverted_stereo_flag.is_none()
+        && stereo_info.is_none()
+    {
+        return Ok(None);
+    }
+    Ok(Some(StereochemistryLayer { double_bond, tetrahedral, inverted_stereo_flag, stereo_info }))
 }
 
 impl<V: Version> FromStr for InChI<V> {
@@ -101,51 +136,18 @@ impl<V: Version> FromStr for InChI<V> {
 
         let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
 
-        let double_bond = DoubleBondSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let tetrahedral = TetrahedralSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let inverted_stereo_flag =
-            InvertedStereoFlagSublayer::try_build_layer(&mut layer_remainder, ())?;
-        let stereo_info =
-            StereoChemistryInformationSublayer::try_build_layer(&mut layer_remainder, ())?;
-
-        let stereochemistry = if double_bond.is_some()
-            || tetrahedral.is_some()
-            || inverted_stereo_flag.is_some()
-            || stereo_info.is_some()
-        {
-            Some(StereochemistryLayer {
-                double_bond,
-                tetrahedral,
-                inverted_stereo_flag,
-                stereo_info,
-            })
-        } else {
-            None
-        };
+        let stereochemistry =
+            parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula())?;
 
         let isotopic = IsotopicLayer::try_build_layer(
             &mut layer_remainder,
             (main_layer.chemical_formula(), None),
         )?;
+        // Ticket 07: the isotopic stereochemistry layer (`/b /t /m /s`) is read
+        // here with `parse_stereochemistry`, after the isotopic `/h`.
 
-        // Validate that every remaining segment starts with a known layer
-        // prefix.
-        if !layer_remainder.is_empty() {
-            for segment in layer_remainder.split('/') {
-                let Some(prefix) = segment.chars().next() else {
-                    return Err(Error::UnrecognizedLayerPrefix('/'));
-                };
-                if !crate::constants::KNOWN_LAYER_PREFIXES.contains(&prefix) {
-                    return Err(Error::UnrecognizedLayerPrefix(prefix));
-                }
-            }
-        }
+        reject_leftover(layer_remainder)?;
+        reject_trailing_slash(s)?;
 
         Ok(InChI {
             main_layer: Some(main_layer),
