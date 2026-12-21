@@ -89,62 +89,81 @@ fn parse_tetrahedral_spec(spec: &str) -> Result<TetrahedralStereo, Error<u16>> {
     Ok(TetrahedralStereo { atom: atom_1based - 1, parity })
 }
 
+/// Parses the body of a `/b` or `/t` sublayer into per-component specs.
+///
+/// A component is a comma-separated spec list, optionally prefixed by a
+/// repetition count (`3*`). In an isotopic Stereo layer a component may also
+/// be written `m` (or `Nm` for `N` consecutive components), meaning it has
+/// the same stereo as the same component of the plain Stereo layer; `plain`
+/// holds that layer's sublayer and is `None` outside the isotopic layer.
+fn parse_components<T: Clone>(
+    body: &str,
+    formula: &InChIFormula,
+    plain: Option<&[Vec<T>]>,
+    parse_spec: fn(&str) -> Result<T, Error<u16>>,
+) -> Result<Vec<Vec<T>>, Error<u16>> {
+    let mut subformulas = formula.subformulas();
+    let mut components: Vec<Vec<T>> = Vec::with_capacity(formula.number_of_mixtures());
+    let mismatch = || Error::FormulaAndConnectionLayerMixtureMismatch(formula.number_of_mixtures());
+
+    for segment in body.split(';') {
+        let digit_count = segment.bytes().take_while(u8::is_ascii_digit).count();
+        let count = segment[..digit_count].parse::<u32>().ok();
+        let (reps, specs, same_as_plain) = match (segment.as_bytes().get(digit_count), count) {
+            (Some(b'*'), Some(n)) => (n, &segment[digit_count + 1..], false),
+            (Some(b'm'), _) if plain.is_some() && segment.len() == digit_count + 1 => {
+                match (digit_count, count) {
+                    (0, _) => (1, "", true),
+                    (_, Some(n)) if n > 0 => (n, "", true),
+                    _ => return Err(Error::InvalidStereoValue('m')),
+                }
+            }
+            _ => (1, segment, false),
+        };
+
+        let own = if same_as_plain || specs.is_empty() {
+            Vec::new()
+        } else {
+            specs.split(',').map(parse_spec).collect::<Result<Vec<_>, _>>()?
+        };
+
+        for _ in 0..reps {
+            subformulas.next().ok_or_else(mismatch)?;
+            if same_as_plain {
+                let source = plain.and_then(|p| p.get(components.len()));
+                components.push(source.ok_or(Error::InvalidStereoValue('m'))?.clone());
+            } else {
+                components.push(own.clone());
+            }
+        }
+    }
+
+    if subformulas.next().is_some() {
+        return Err(mismatch());
+    }
+    Ok(components)
+}
+
 // --- DoubleBondSublayer ---
 
 impl FromStrWithContext for DoubleBondSublayer {
-    type Context<'a> = &'a InChIFormula;
+    /// The formula, and the plain Stereo layer's `/b` when parsing the isotopic
+    /// Stereo layer (which may abbreviate components as `m`).
+    type Context<'a> = (&'a InChIFormula, Option<&'a Self>);
     type Input<'a> = &'a str;
     type Idx = u16;
 
     fn from_str_with_context(
         input: Self::Input<'_>,
-        context: Self::Context<'_>,
+        (formula, plain): Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
         let s = input.strip_prefix(Self::PREFIX).ok_or(Error::WrongPrefix)?;
-
-        let mut subformulas = context.subformulas();
-        let mut components = Vec::with_capacity(context.number_of_mixtures());
-
-        for component_str in s.split(';') {
-            let digit_count = component_str.bytes().take_while(u8::is_ascii_digit).count();
-            let (reps, component_str) =
-                if digit_count > 0 && component_str.as_bytes().get(digit_count) == Some(&b'*') {
-                    component_str[..digit_count]
-                        .parse::<u32>()
-                        .ok()
-                        .map_or((1u32, component_str), |n| (n, &component_str[digit_count + 1..]))
-                } else {
-                    (1u32, component_str)
-                };
-
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
-
-            let bonds = if component_str.is_empty() {
-                Vec::new()
-            } else {
-                component_str
-                    .split(',')
-                    .map(parse_double_bond_spec)
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-
-            components.push(bonds.clone());
-            for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
-                components.push(bonds.clone());
-            }
-        }
-
-        if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
-        }
-
+        let components = parse_components(
+            s,
+            formula,
+            plain.map(|p| p.components.as_slice()),
+            parse_double_bond_spec,
+        )?;
         Ok(DoubleBondSublayer { components })
     }
 }
@@ -154,59 +173,23 @@ impl PrefixFromStrWithContext for DoubleBondSublayer {}
 // --- TetrahedralSublayer ---
 
 impl FromStrWithContext for TetrahedralSublayer {
-    type Context<'a> = &'a InChIFormula;
+    /// The formula, and the plain Stereo layer's `/t` when parsing the isotopic
+    /// Stereo layer (which may abbreviate components as `m`).
+    type Context<'a> = (&'a InChIFormula, Option<&'a Self>);
     type Input<'a> = &'a str;
     type Idx = u16;
 
     fn from_str_with_context(
         input: Self::Input<'_>,
-        context: Self::Context<'_>,
+        (formula, plain): Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
         let s = input.strip_prefix(Self::PREFIX).ok_or(Error::WrongPrefix)?;
-
-        let mut subformulas = context.subformulas();
-        let mut components = Vec::with_capacity(context.number_of_mixtures());
-
-        for component_str in s.split(';') {
-            let digit_count = component_str.bytes().take_while(u8::is_ascii_digit).count();
-            let (reps, component_str) =
-                if digit_count > 0 && component_str.as_bytes().get(digit_count) == Some(&b'*') {
-                    component_str[..digit_count]
-                        .parse::<u32>()
-                        .ok()
-                        .map_or((1u32, component_str), |n| (n, &component_str[digit_count + 1..]))
-                } else {
-                    (1u32, component_str)
-                };
-
-            subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ))?;
-
-            let centers = if component_str.is_empty() {
-                Vec::new()
-            } else {
-                component_str
-                    .split(',')
-                    .map(parse_tetrahedral_spec)
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-
-            components.push(centers.clone());
-            for _ in 1..reps {
-                subformulas.next().ok_or(Error::FormulaAndConnectionLayerMixtureMismatch(
-                    context.number_of_mixtures(),
-                ))?;
-                components.push(centers.clone());
-            }
-        }
-
-        if subformulas.next().is_some() {
-            return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
-                context.number_of_mixtures(),
-            ));
-        }
-
+        let components = parse_components(
+            s,
+            formula,
+            plain.map(|p| p.components.as_slice()),
+            parse_tetrahedral_spec,
+        )?;
         Ok(TetrahedralSublayer { components })
     }
 }
@@ -298,7 +281,7 @@ mod tests {
     #[test]
     fn test_b_single_bond_trans() {
         let f = formula("C12H20");
-        let result = DoubleBondSublayer::from_str_with_context("b12-11+", &f).unwrap();
+        let result = DoubleBondSublayer::from_str_with_context("b12-11+", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 1);
         assert_eq!(result.components[0].len(), 1);
         assert_eq!(result.components[0][0].atom1, 11);
@@ -309,7 +292,8 @@ mod tests {
     #[test]
     fn test_b_two_bonds() {
         let f = formula("C17H30");
-        let result = DoubleBondSublayer::from_str_with_context("b12-11+,17-13+", &f).unwrap();
+        let result =
+            DoubleBondSublayer::from_str_with_context("b12-11+,17-13+", (&f, None)).unwrap();
         assert_eq!(result.components[0].len(), 2);
         assert_eq!(result.components[0][0].atom1, 11);
         assert_eq!(result.components[0][0].atom2, 10);
@@ -322,7 +306,7 @@ mod tests {
     #[test]
     fn test_b_plus_and_unknown() {
         let f = formula("C10H16");
-        let result = DoubleBondSublayer::from_str_with_context("b6-5+,10-7?", &f).unwrap();
+        let result = DoubleBondSublayer::from_str_with_context("b6-5+,10-7?", (&f, None)).unwrap();
         assert_eq!(result.components[0].len(), 2);
         assert_eq!(result.components[0][0].parity, StereoParity::Plus);
         assert_eq!(result.components[0][1].parity, StereoParity::Unknown);
@@ -331,14 +315,14 @@ mod tests {
     #[test]
     fn test_b_minus_parity() {
         let f = formula("C11H20");
-        let result = DoubleBondSublayer::from_str_with_context("b11-6-", &f).unwrap();
+        let result = DoubleBondSublayer::from_str_with_context("b11-6-", (&f, None)).unwrap();
         assert_eq!(result.components[0][0].parity, StereoParity::Minus);
     }
 
     #[test]
     fn test_b_multi_component() {
         let f = formula("C3H6.C2H4");
-        let result = DoubleBondSublayer::from_str_with_context("b3-2+;1-2-", &f).unwrap();
+        let result = DoubleBondSublayer::from_str_with_context("b3-2+;1-2-", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 2);
         assert_eq!(result.components[0].len(), 1);
         assert_eq!(result.components[0][0].atom1, 2);
@@ -353,7 +337,7 @@ mod tests {
     #[test]
     fn test_b_empty_body() {
         let f = formula("C3H6");
-        let result = DoubleBondSublayer::from_str_with_context("b", &f).unwrap();
+        let result = DoubleBondSublayer::from_str_with_context("b", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 1);
         assert_eq!(result.components[0].len(), 0);
     }
@@ -361,7 +345,7 @@ mod tests {
     #[test]
     fn test_b_wrong_prefix() {
         let f = formula("C3H6");
-        let err = DoubleBondSublayer::from_str_with_context("t3-2+", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("t3-2+", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::WrongPrefix));
     }
 
@@ -370,7 +354,8 @@ mod tests {
     #[test]
     fn test_t_four_centers() {
         let f = formula("C16H30");
-        let result = TetrahedralSublayer::from_str_with_context("t13-,14-,15+,16-", &f).unwrap();
+        let result =
+            TetrahedralSublayer::from_str_with_context("t13-,14-,15+,16-", (&f, None)).unwrap();
         assert_eq!(result.components[0].len(), 4);
         assert_eq!(result.components[0][0].atom, 12);
         assert_eq!(result.components[0][0].parity, StereoParity::Minus);
@@ -385,7 +370,7 @@ mod tests {
     #[test]
     fn test_t_two_centers() {
         let f = formula("C5H10");
-        let result = TetrahedralSublayer::from_str_with_context("t2-,5+", &f).unwrap();
+        let result = TetrahedralSublayer::from_str_with_context("t2-,5+", (&f, None)).unwrap();
         assert_eq!(result.components[0].len(), 2);
         assert_eq!(result.components[0][0].atom, 1);
         assert_eq!(result.components[0][0].parity, StereoParity::Minus);
@@ -396,7 +381,7 @@ mod tests {
     #[test]
     fn test_t_unknown_parity() {
         let f = formula("C6H12");
-        let result = TetrahedralSublayer::from_str_with_context("t6?", &f).unwrap();
+        let result = TetrahedralSublayer::from_str_with_context("t6?", (&f, None)).unwrap();
         assert_eq!(result.components[0].len(), 1);
         assert_eq!(result.components[0][0].atom, 5);
         assert_eq!(result.components[0][0].parity, StereoParity::Unknown);
@@ -405,7 +390,7 @@ mod tests {
     #[test]
     fn test_t_multi_component() {
         let f = formula("C32H34N4O4.Ni");
-        let result = TetrahedralSublayer::from_str_with_context("t15-,19-;", &f).unwrap();
+        let result = TetrahedralSublayer::from_str_with_context("t15-,19-;", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 2);
         assert_eq!(result.components[0].len(), 2);
         assert_eq!(result.components[0][0].atom, 14);
@@ -418,7 +403,7 @@ mod tests {
     #[test]
     fn test_t_repetition_prefix() {
         let f = formula("2CH4");
-        let result = TetrahedralSublayer::from_str_with_context("t2*1+", &f).unwrap();
+        let result = TetrahedralSublayer::from_str_with_context("t2*1+", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 2);
         for comp in &result.components {
             assert_eq!(comp.len(), 1);
@@ -430,7 +415,7 @@ mod tests {
     #[test]
     fn test_t_empty_body() {
         let f = formula("CH4");
-        let result = TetrahedralSublayer::from_str_with_context("t", &f).unwrap();
+        let result = TetrahedralSublayer::from_str_with_context("t", (&f, None)).unwrap();
         assert_eq!(result.components.len(), 1);
         assert_eq!(result.components[0].len(), 0);
     }
@@ -438,7 +423,7 @@ mod tests {
     #[test]
     fn test_t_wrong_prefix() {
         let f = formula("CH4");
-        let err = TetrahedralSublayer::from_str_with_context("b3+", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("b3+", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::WrongPrefix));
     }
 
@@ -565,7 +550,7 @@ mod tests {
     fn test_b_missing_parity() {
         // "b12-11" → no parity char after second atom
         let f = formula("C12H20");
-        let err = DoubleBondSublayer::from_str_with_context("b12-11", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b12-11", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -573,7 +558,7 @@ mod tests {
     fn test_b_missing_separator() {
         // "b1211+" → no '-' between atoms
         let f = formula("C12H20");
-        let err = DoubleBondSublayer::from_str_with_context("b1211+", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b1211+", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -581,7 +566,7 @@ mod tests {
     fn test_b_zero_atom_index() {
         // "b0-1+" → atom1 is 0, invalid
         let f = formula("C3H6");
-        let err = DoubleBondSublayer::from_str_with_context("b0-1+", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b0-1+", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -589,7 +574,7 @@ mod tests {
     fn test_b_invalid_parity_char() {
         // "b1-2x" → 'x' is not a valid parity
         let f = formula("C3H6");
-        let err = DoubleBondSublayer::from_str_with_context("b1-2x", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b1-2x", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('x')));
     }
 
@@ -597,7 +582,7 @@ mod tests {
     fn test_b_component_mismatch() {
         // Two components in /b but single component formula
         let f = formula("C3H6");
-        let err = DoubleBondSublayer::from_str_with_context("b1-2+;1-2-", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b1-2+;1-2-", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
     }
 
@@ -605,7 +590,7 @@ mod tests {
     fn test_b_trailing_comma() {
         // "b1-2+," → trailing comma produces empty spec
         let f = formula("C3H6");
-        let err = DoubleBondSublayer::from_str_with_context("b1-2+,", &f).unwrap_err();
+        let err = DoubleBondSublayer::from_str_with_context("b1-2+,", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -615,7 +600,7 @@ mod tests {
     fn test_t_missing_parity() {
         // "t13" → no parity char after atom
         let f = formula("C16H30");
-        let err = TetrahedralSublayer::from_str_with_context("t13", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("t13", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -623,7 +608,7 @@ mod tests {
     fn test_t_zero_atom_index() {
         // "t0+" → atom index is 0, invalid
         let f = formula("CH4");
-        let err = TetrahedralSublayer::from_str_with_context("t0+", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("t0+", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -631,7 +616,7 @@ mod tests {
     fn test_t_invalid_parity_char() {
         // "t1x" → 'x' is not a valid parity
         let f = formula("CH4");
-        let err = TetrahedralSublayer::from_str_with_context("t1x", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("t1x", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('x')));
     }
 
@@ -639,7 +624,7 @@ mod tests {
     fn test_t_trailing_comma() {
         // "t1+," → trailing comma produces empty spec
         let f = formula("CH4");
-        let err = TetrahedralSublayer::from_str_with_context("t1+,", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("t1+,", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue(_)));
     }
 
@@ -647,7 +632,7 @@ mod tests {
     fn test_t_component_mismatch() {
         // Two components in /t but single component formula
         let f = formula("CH4");
-        let err = TetrahedralSublayer::from_str_with_context("t1+;2-", &f).unwrap_err();
+        let err = TetrahedralSublayer::from_str_with_context("t1+;2-", (&f, None)).unwrap_err();
         assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
     }
 
@@ -681,7 +666,7 @@ mod tests {
     fn test_b_try_build_layer_not_present() {
         let f = formula("CH4");
         let mut input = "t1+";
-        let result = DoubleBondSublayer::try_build_layer(&mut input, &f).unwrap();
+        let result = DoubleBondSublayer::try_build_layer(&mut input, (&f, None)).unwrap();
         assert!(result.is_none());
         assert_eq!(input, "t1+"); // unchanged
     }
@@ -690,7 +675,7 @@ mod tests {
     fn test_t_try_build_layer_consumes_segment() {
         let f = formula("CH4");
         let mut input = "t1+/m0/s1";
-        let result = TetrahedralSublayer::try_build_layer(&mut input, &f).unwrap().unwrap();
+        let result = TetrahedralSublayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(result.components[0].len(), 1);
         assert_eq!(input, "m0/s1"); // /t consumed
     }
@@ -716,7 +701,7 @@ mod tests {
     fn test_b_try_build_layer_at_end() {
         let f = formula("C3H6");
         let mut input = "b1-2+";
-        let result = DoubleBondSublayer::try_build_layer(&mut input, &f).unwrap().unwrap();
+        let result = DoubleBondSublayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(result.components[0].len(), 1);
         assert_eq!(input, ""); // fully consumed
     }

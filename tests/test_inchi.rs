@@ -2,6 +2,15 @@
 
 use inchi_parser::inchi::{InChI, stereochemistry_layer::StereoParity};
 
+// Isotopic stereo components written `m` (same as the plain Stereo layer).
+const M_SHORTHAND_FIRST_TICKET_EXAMPLE: &str = "InChI=1S/C11H13NO4.C6H13NO2/c13-10(14)7-12-9(11(15)16)6-8-4-2-1-3-5-8;1-4(2)3-5(7)6(8)9/h1-5,9,12H,6-7H2,(H,13,14)(H,15,16);4-5H,3,7H2,1-2H3,(H,8,9)/t9-;5-/m00/s1/i7D;/t7?,9-;m";
+
+const M_SHORTHAND_SECOND_TICKET_EXAMPLE: &str = "InChI=1S/C9H11NO2.C6H13NO2.C5H9NO4/c10-8(9(11)12)6-7-4-2-1-3-5-7;1-4(2)3-5(7)6(8)9;6-3(5(9)10)1-2-4(7)8/h1-5,8H,6,10H2,(H,11,12);4-5H,3,7H2,1-2H3,(H,8,9);3H,1-2,6H2,(H,7,8)(H,9,10)/t8-;5-;3-/m000/s1/i6D2,8D;3D,5D;/hD4/tm;3?,5-;m";
+
+const M_SHORTHAND_COUNTED: &str = "InChI=1S/6C19H29NO3/c6*1-12(2)7-14-11-20-6-5-13-8-18(22-3)19(23-4)9-15(13)16(20)10-17(14)21/h6*8-9,12,14,16-17,21H,5-7,10-11H2,1-4H3/t6*14-,16-,17+/m000000/s1/i1D3,7D2,12D,17D;2*1D3,7D2,12D;2*17D;/t3*12?,14-,16-,17+;2m;";
+
+const M_SHORTHAND_DOUBLE_BONDS: &str = "InChI=1S/C17H12N2O.C6H5.C5H6N.Ir/c1-3-4-8-15(18)14-7-5-6-12-13-10-9-11(2)19-17(13)20-16(12)14;1-2-4-6-5-3-1;1-2-3-4-5-6;/h3-6,8-10H,1H2,2H3;1-5H;2-5H,1H2;/q-2;2*-1;/b8-4-;;4-3-;/i1D,3D,4D,8D;;3D,4D;/b3-1?,8-4-;;m;";
+
 const INCHI_TEST: &[&str] = &[
     "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
     "InChI=1S/C6H8O6/c7-1-2(8)5-3(9)4(10)6(11)12-5/h2,5,7-10H,1H2/t2-,5+/m0/s1",
@@ -126,6 +135,11 @@ const INCHI_TEST: &[&str] = &[
     "InChI=1S/p+5",
     "InChI=1S/p+2",
     "InChI=1S/C2N2/c3-1-2-4",
+    // Isotopic stereo components written `m` (same as the plain Stereo layer).
+    M_SHORTHAND_FIRST_TICKET_EXAMPLE,
+    M_SHORTHAND_SECOND_TICKET_EXAMPLE,
+    M_SHORTHAND_COUNTED,
+    M_SHORTHAND_DOUBLE_BONDS,
 ];
 
 #[test]
@@ -669,4 +683,86 @@ fn test_isotopic_stereo_layer_exposed() {
     assert_eq!(tet.components()[0][0].parity(), StereoParity::Plus);
     assert_eq!(stereo.inverted_stereo_flag().unwrap().values(), &[Some(1)]);
     assert_eq!(stereo.stereo_info().unwrap().value(), 1);
+}
+
+/// Parses `inchi` and returns the (atom, parity) pairs of the isotopic `/t`
+/// components.
+fn isotopic_tetrahedral(inchi: &InChI) -> Vec<Vec<(u16, StereoParity)>> {
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    stereo
+        .tetrahedral()
+        .expect("isotopic /t")
+        .components()
+        .iter()
+        .map(|component| component.iter().map(|c| (c.atom(), c.parity())).collect())
+        .collect()
+}
+
+#[test]
+fn test_isotopic_stereo_m_copies_plain_component() {
+    // `m` is the plain Stereo layer's component, so the accessor exposes the
+    // same centers as the plain `/t`.
+    let inchi: InChI = M_SHORTHAND_FIRST_TICKET_EXAMPLE.parse().unwrap();
+    assert_eq!(
+        isotopic_tetrahedral(&inchi),
+        [
+            vec![(6, StereoParity::Unknown), (8, StereoParity::Minus)],
+            vec![(4, StereoParity::Minus)]
+        ]
+    );
+    let plain = inchi.stereochemistry().unwrap().tetrahedral().unwrap();
+    assert_eq!(plain.components()[1][0].atom(), 4);
+}
+
+#[test]
+fn test_isotopic_stereo_m_first_and_last_component() {
+    let inchi: InChI = M_SHORTHAND_SECOND_TICKET_EXAMPLE.parse().unwrap();
+    assert_eq!(
+        isotopic_tetrahedral(&inchi),
+        [
+            vec![(7, StereoParity::Minus)],
+            vec![(2, StereoParity::Unknown), (4, StereoParity::Minus)],
+            vec![(2, StereoParity::Minus)],
+        ]
+    );
+}
+
+#[test]
+fn test_isotopic_stereo_counted_m_copies_consecutive_components() {
+    // `3*…;2m;` is three explicit components, then plain components 3 and 4,
+    // then an empty component.
+    let inchi: InChI = M_SHORTHAND_COUNTED.parse().unwrap();
+    let components = isotopic_tetrahedral(&inchi);
+    let center = |atom, parity| (atom, parity);
+    let explicit = vec![
+        center(11, StereoParity::Unknown),
+        center(13, StereoParity::Minus),
+        center(15, StereoParity::Minus),
+        center(16, StereoParity::Plus),
+    ];
+    let plain = vec![
+        center(13, StereoParity::Minus),
+        center(15, StereoParity::Minus),
+        center(16, StereoParity::Plus),
+    ];
+    assert_eq!(components.len(), 6);
+    assert!(components[..3].iter().all(|c| *c == explicit));
+    assert!(components[3..5].iter().all(|c| *c == plain));
+    assert_eq!(components[5].len(), 0);
+}
+
+#[test]
+fn test_isotopic_stereo_m_double_bonds() {
+    let inchi: InChI = M_SHORTHAND_DOUBLE_BONDS.parse().unwrap();
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    let components = stereo.double_bond().expect("isotopic /b").components();
+    assert_eq!(components.len(), 4);
+    assert_eq!(components[0].len(), 2);
+    assert_eq!(components[1].len(), 0);
+    let plain = &inchi.stereochemistry().unwrap().double_bond().unwrap().components()[2];
+    assert_eq!(&components[2], plain);
+    assert_eq!(
+        (plain[0].atom1(), plain[0].atom2(), plain[0].parity()),
+        (3, 2, StereoParity::Minus)
+    );
 }

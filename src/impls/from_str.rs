@@ -77,12 +77,22 @@ fn reject_trailing_slash(s: &str) -> Result<(), Error<u16>> {
 }
 
 /// Reads the `/b`, `/t`, `/m`, `/s` sublayers, in that order.
+///
+/// `plain` is the plain Stereo layer when reading the isotopic one, whose
+/// `/b` and `/t` components may be abbreviated as `m` ("same as plain").
 fn parse_stereochemistry(
     s: &mut &str,
     formula: &InChIFormula,
+    plain: Option<&StereochemistryLayer>,
 ) -> Result<Option<StereochemistryLayer>, Error<u16>> {
-    let double_bond = DoubleBondSublayer::try_build_layer(s, formula)?;
-    let tetrahedral = TetrahedralSublayer::try_build_layer(s, formula)?;
+    let double_bond = DoubleBondSublayer::try_build_layer(
+        s,
+        (formula, plain.and_then(StereochemistryLayer::double_bond)),
+    )?;
+    let tetrahedral = TetrahedralSublayer::try_build_layer(
+        s,
+        (formula, plain.and_then(StereochemistryLayer::tetrahedral)),
+    )?;
     let inverted_stereo_flag = InvertedStereoFlagSublayer::try_build_layer(s, ())?;
     let stereo_info = StereoChemistryInformationSublayer::try_build_layer(s, ())?;
 
@@ -132,15 +142,18 @@ impl<V: Version> FromStr for InChI<V> {
         let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
 
         let stereochemistry =
-            parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula())?;
+            parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula(), None)?;
 
         let mut isotopic = IsotopicLayer::try_build_layer(
             &mut layer_remainder,
             (main_layer.chemical_formula(), None),
         )?;
         if let Some(isotopic) = &mut isotopic {
-            isotopic.stereochemistry =
-                parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula())?;
+            isotopic.stereochemistry = parse_stereochemistry(
+                &mut layer_remainder,
+                main_layer.chemical_formula(),
+                stereochemistry.as_ref(),
+            )?;
         }
 
         reject_leftover(layer_remainder)?;
