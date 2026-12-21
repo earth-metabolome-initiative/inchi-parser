@@ -96,10 +96,10 @@ mod tests {
 
     #[test]
     fn test_single_fixed_atom() {
-        // h1H2 → atom 1 (0-based index 0) has 2 fixed H
+        // h1H2 → atom 1 (0-based index 0) has 2 immobile H
         let result = parse("h1H2", "CH4").unwrap();
         assert_eq!(result.components.len(), 1);
-        assert_eq!(result.components[0].fixed_h[0], 2);
+        assert_eq!(result.components[0].immobile_hydrogens[0], 2);
         assert_eq!(result.components[0].mobile_groups.len(), 0);
     }
 
@@ -107,7 +107,7 @@ mod tests {
     fn test_fixed_list_and_range() {
         // h3H,1-2H3 → atom 3 has 1H; atoms 1-2 each have 3H
         let result = parse("h3H,1-2H3", "C3H10").unwrap();
-        let fh = &result.components[0].fixed_h;
+        let fh = &result.components[0].immobile_hydrogens;
         assert_eq!(fh[0], 3); // atom 1 → 0-based 0
         assert_eq!(fh[1], 3); // atom 2 → 0-based 1
         assert_eq!(fh[2], 1); // atom 3 → 0-based 2
@@ -115,9 +115,9 @@ mod tests {
 
     #[test]
     fn test_range_all_fixed() {
-        // h7-10H → atoms 7-10 each have 1 fixed H
+        // h7-10H → atoms 7-10 each have 1 immobile H
         let result = parse("h7-10H", "C10H22").unwrap();
-        let fh = &result.components[0].fixed_h;
+        let fh = &result.components[0].immobile_hydrogens;
         for h in &fh[..6] {
             assert_eq!(*h, 0);
         }
@@ -131,7 +131,7 @@ mod tests {
         // h(H,1,3)2H → mobile {count:1, atoms:[0,2]}; atom 2 (0-based 1) has 1H
         let result = parse("h(H,1,3)2H", "C3H8").unwrap();
         let comp = &result.components[0];
-        assert_eq!(comp.fixed_h[1], 1);
+        assert_eq!(comp.immobile_hydrogens[1], 1);
         assert_eq!(comp.mobile_groups.len(), 1);
         assert_eq!(comp.mobile_groups[0].count, 1);
         assert_eq!(comp.mobile_groups[0].negative_count, 0);
@@ -143,7 +143,7 @@ mod tests {
         // h(H4,10,11,13,14,17) → mobile {count:4, atoms:[9,10,12,13,16]}
         let result = parse("h(H4,10,11,13,14,17)", "C17H36").unwrap();
         let comp = &result.components[0];
-        assert!(comp.fixed_h.iter().all(|&h| h == 0));
+        assert!(comp.immobile_hydrogens.iter().all(|&h| h == 0));
         assert_eq!(comp.mobile_groups.len(), 1);
         let mg = &comp.mobile_groups[0];
         assert_eq!(mg.count, 4);
@@ -177,21 +177,22 @@ mod tests {
 
     #[test]
     fn test_two_components_second_empty() {
-        // h1H; → component[0] has fixed_h[0]=1; component[1] is empty
+        // h1H; → component[0] has immobile_hydrogens[0]=1; component[1] is
+        // empty
         let result = parse("h1H;", "CH4.C2H6").unwrap();
         assert_eq!(result.components.len(), 2);
-        assert_eq!(result.components[0].fixed_h[0], 1);
-        assert!(result.components[1].fixed_h.iter().all(|&h| h == 0));
+        assert_eq!(result.components[0].immobile_hydrogens[0], 1);
+        assert!(result.components[1].immobile_hydrogens.iter().all(|&h| h == 0));
         assert_eq!(result.components[1].mobile_groups.len(), 0);
     }
 
     #[test]
     fn test_repetition_prefix() {
-        // h2*1H → 2 components each with fixed_h[0] = 1
+        // h2*1H → 2 components each with immobile_hydrogens[0] = 1
         let result = parse("h2*1H", "2CH4").unwrap();
         assert_eq!(result.components.len(), 2);
         for comp in &result.components {
-            assert_eq!(comp.fixed_h[0], 1);
+            assert_eq!(comp.immobile_hydrogens[0], 1);
             assert_eq!(comp.mobile_groups.len(), 0);
         }
     }
@@ -241,8 +242,8 @@ mod tests {
 
     #[test]
     fn test_h2_formula() {
-        // H2 with h1H → atom 1 (index 0) has 1 fixed H
+        // H2 with h1H → atom 1 (index 0) has 1 immobile H
         let result = parse("h1H", "H2").unwrap();
-        assert_eq!(result.components[0].fixed_h[0], 1);
+        assert_eq!(result.components[0].immobile_hydrogens[0], 1);
     }
 }

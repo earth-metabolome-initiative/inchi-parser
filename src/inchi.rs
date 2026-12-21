@@ -1,16 +1,12 @@
 //! Module for the InChI structure and its layers.
 
 pub mod charge_layer;
-pub mod fixed_hydrogen;
-pub mod isotope_layer;
+pub mod isotopic_layer;
 pub mod main_layer;
 pub mod proton_layer;
-pub mod reconnected_layer;
 pub mod stereochemistry_layer;
-pub use fixed_hydrogen::FixedHydrogenLayer;
-pub use isotope_layer::IsotopeLayer;
+pub use isotopic_layer::IsotopicLayer;
 pub use main_layer::MainLayer;
-pub use reconnected_layer::ReconnectedLayer;
 pub use stereochemistry_layer::StereochemistryLayer;
 
 use crate::{
@@ -45,10 +41,10 @@ impl<V: Version> InChI<V> {
         self.stereochemistry.as_ref()
     }
 
-    /// Returns the isotope layer, if present.
+    /// Returns the isotopic layer, if present.
     #[must_use]
-    pub fn isotope(&self) -> Option<&IsotopeLayer> {
-        self.isotope.as_ref()
+    pub fn isotopic(&self) -> Option<&IsotopicLayer> {
+        self.isotopic.as_ref()
     }
 }
 
@@ -59,8 +55,6 @@ pub struct InChI<V: Version = crate::version::StandardVersion1_07_4> {
     pub(crate) charge: Option<ChargeSubLayer>,
     pub(crate) proton: Option<ProtonSublayer>,
     pub(crate) stereochemistry: Option<StereochemistryLayer>,
-    pub(crate) isotope: Option<IsotopeLayer>,
-    pub(crate) fixed_hydrogen: Option<FixedHydrogenLayer>,
-    pub(crate) reconnected: Option<ReconnectedLayer>,
+    pub(crate) isotopic: Option<IsotopicLayer>,
     pub(crate) _version: core::marker::PhantomData<V>,
 }

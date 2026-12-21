@@ -2,6 +2,15 @@
 
 use inchi_parser::inchi::{InChI, stereochemistry_layer::StereoParity};
 
+// Isotopic stereo components written `m` (same as the plain Stereo layer).
+const M_SHORTHAND_FIRST_TICKET_EXAMPLE: &str = "InChI=1S/C11H13NO4.C6H13NO2/c13-10(14)7-12-9(11(15)16)6-8-4-2-1-3-5-8;1-4(2)3-5(7)6(8)9/h1-5,9,12H,6-7H2,(H,13,14)(H,15,16);4-5H,3,7H2,1-2H3,(H,8,9)/t9-;5-/m00/s1/i7D;/t7?,9-;m";
+
+const M_SHORTHAND_SECOND_TICKET_EXAMPLE: &str = "InChI=1S/C9H11NO2.C6H13NO2.C5H9NO4/c10-8(9(11)12)6-7-4-2-1-3-5-7;1-4(2)3-5(7)6(8)9;6-3(5(9)10)1-2-4(7)8/h1-5,8H,6,10H2,(H,11,12);4-5H,3,7H2,1-2H3,(H,8,9);3H,1-2,6H2,(H,7,8)(H,9,10)/t8-;5-;3-/m000/s1/i6D2,8D;3D,5D;/hD4/tm;3?,5-;m";
+
+const M_SHORTHAND_COUNTED: &str = "InChI=1S/6C19H29NO3/c6*1-12(2)7-14-11-20-6-5-13-8-18(22-3)19(23-4)9-15(13)16(20)10-17(14)21/h6*8-9,12,14,16-17,21H,5-7,10-11H2,1-4H3/t6*14-,16-,17+/m000000/s1/i1D3,7D2,12D,17D;2*1D3,7D2,12D;2*17D;/t3*12?,14-,16-,17+;2m;";
+
+const M_SHORTHAND_DOUBLE_BONDS: &str = "InChI=1S/C17H12N2O.C6H5.C5H6N.Ir/c1-3-4-8-15(18)14-7-5-6-12-13-10-9-11(2)19-17(13)20-16(12)14;1-2-4-6-5-3-1;1-2-3-4-5-6;/h3-6,8-10H,1H2,2H3;1-5H;2-5H,1H2;/q-2;2*-1;/b8-4-;;4-3-;/i1D,3D,4D,8D;;3D,4D;/b3-1?,8-4-;;m;";
+
 const INCHI_TEST: &[&str] = &[
     "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
     "InChI=1S/C6H8O6/c7-1-2(8)5-3(9)4(10)6(11)12-5/h2,5,7-10H,1H2/t2-,5+/m0/s1",
@@ -126,6 +135,11 @@ const INCHI_TEST: &[&str] = &[
     "InChI=1S/p+5",
     "InChI=1S/p+2",
     "InChI=1S/C2N2/c3-1-2-4",
+    // Isotopic stereo components written `m` (same as the plain Stereo layer).
+    M_SHORTHAND_FIRST_TICKET_EXAMPLE,
+    M_SHORTHAND_SECOND_TICKET_EXAMPLE,
+    M_SHORTHAND_COUNTED,
+    M_SHORTHAND_DOUBLE_BONDS,
 ];
 
 #[test]
@@ -212,10 +226,10 @@ fn test_proton_without_charge_layer() {
 }
 
 #[test]
-fn test_isotope_layer_deuterated_water() {
+fn test_isotopic_layer_deuterated_water() {
     // InChI=1S/H2O/h1H2/i/hD2 → deuterated water
     let inchi: InChI = "InChI=1S/H2O/h1H2/i/hD2".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components().len(), 1);
     assert_eq!(iso.components()[0].atoms().len(), 0);
     assert_eq!(iso.components()[0].hydrogens().len(), 1);
@@ -227,24 +241,24 @@ fn test_isotope_layer_deuterated_water() {
 }
 
 #[test]
-fn test_no_isotope_layer() {
+fn test_no_isotopic_layer() {
     // Plain ethanol has no /i layer
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
 }
 
 #[test]
 fn test_h2_formula_parses() {
     // H2 with h1H — H-only formula
     let inchi: InChI = "InChI=1S/H2/h1H".parse().unwrap();
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
 }
 
 #[test]
 fn test_isotope_zero_mass_shift() {
     // Rn with i1+0 — zero mass shift
     let inchi: InChI = "InChI=1S/Rn/i1+0".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components()[0].atoms()[0].mass_shift(), Some(0));
 }
 
@@ -252,7 +266,7 @@ fn test_isotope_zero_mass_shift() {
 fn test_isotope_atom_level_deuterium() {
     // CH4 with i1D — atom-level deuterium
     let inchi: InChI = "InChI=1S/CH4/h1H4/i1D".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     let atom = &iso.components()[0].atoms()[0];
     assert_eq!(atom.mass_shift(), None);
     assert_eq!(atom.hydrogen_isotopes().len(), 1);
@@ -276,8 +290,9 @@ fn test_stereo_tetrahedral_ascorbic_acid() {
     assert_eq!(tet.components()[0][0].parity(), StereoParity::Minus);
     assert_eq!(tet.components()[0][1].atom(), 4);
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Plus);
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0)]);
     let info = stereo.stereo_info().expect("stereo info sublayer should be present");
     assert_eq!(info.value(), 1);
 }
@@ -308,8 +323,9 @@ fn test_stereo_multi_component_nickel_porphyrin() {
     assert_eq!(tet.components()[0][1].atom(), 18);
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Minus);
     assert_eq!(tet.components()[1].len(), 0);
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), None]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), None]);
 }
 
 #[test]
@@ -348,8 +364,9 @@ fn test_stereo_m_multi_digit_groups() {
     // m00. → two components value 0 in first formula group, empty second
     let inchi: InChI = "InChI=1S/2C20H24N2O2.H2O4S/c2*1-3-13-12-22-9-7-14(13)10-19(22)20(23)16-6-8-21-18-5-4-15(24-2)11-17(16)18;1-5(2,3)4/h2*3-6,8,11,13-14,19-20,23H,1,7,9-10,12H2,2H3;(H2,1,2,3,4)/t2*13-,14?,19+,20-;/m00./s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), Some(0), None]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(0), None]);
 }
 
 #[test]
@@ -357,8 +374,9 @@ fn test_stereo_m_different_digits() {
     // m01 → two components: first 0, second 1
     let inchi: InChI = "InChI=1S/C9H13NO3.C4H6O6/c1-10-5-9(13)6-2-3-7(11)8(12)4-6;5-1(3(7)8)2(6)4(9)10/h2-4,9-13H,5H2,1H3;1-2,5-6H,(H,7,8)(H,9,10)/t9-;1-,2-/m01/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), Some(1)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(1)]);
 }
 
 #[test]
@@ -366,8 +384,9 @@ fn test_stereo_m_empty_first_group() {
     // m.11 → first formula group empty, then two components value 1
     let inchi: InChI = "InChI=1S/C15H32N2.2C4H6O6/c1-16(12-6-7-13-16)10-4-3-5-11-17(2)14-8-9-15-17;2*5-1(3(7)8)2(6)4(9)10/h3-15H2,1-2H3;2*1-2,5-6H,(H,7,8)(H,9,10)/q+2;;/p-2/t;2*1-,2-/m.11/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[None, Some(1), Some(1)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[None, Some(1), Some(1)]);
 }
 
 // --- Corner case: /b without /t, /m, /s ---
@@ -385,7 +404,7 @@ fn test_stereo_b_only_no_t_m_s() {
     assert_eq!(db.components()[0][0].parity(), StereoParity::Plus);
     // No /t, /m, /s
     assert!(stereo.tetrahedral().is_none());
-    assert!(stereo.allene().is_none());
+    assert!(stereo.inverted_stereo_flag().is_none());
     assert!(stereo.stereo_info().is_none());
 }
 
@@ -401,7 +420,7 @@ fn test_stereo_b_only_many_bonds() {
         assert_eq!(bond.parity(), StereoParity::Plus);
     }
     assert!(stereo.tetrahedral().is_none());
-    assert!(stereo.allene().is_none());
+    assert!(stereo.inverted_stereo_flag().is_none());
     assert!(stereo.stereo_info().is_none());
 }
 
@@ -576,7 +595,7 @@ fn test_proton_only_simple() {
     let inchi: InChI = "InChI=1S/p+1".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
     assert!(inchi.charges().is_none());
     assert!(inchi.stereochemistry().is_none());
 }
@@ -593,7 +612,7 @@ fn test_proton_only_isotope_deuterium() {
     let inchi: InChI = "InChI=1S/p+1/i/hD".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components().len(), 1);
     assert_eq!(iso.components()[0].atoms().len(), 0);
     assert_eq!(iso.components()[0].hydrogens().len(), 1);
@@ -609,7 +628,7 @@ fn test_proton_only_isotope_tritium() {
     let inchi: InChI = "InChI=1S/p+1/i/hT".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(
         iso.components()[0].hydrogens()[0].isotope(),
         elements_rs::isotopes::HydrogenIsotope::T
@@ -621,7 +640,7 @@ fn test_proton_only_isotope_protium() {
     let inchi: InChI = "InChI=1S/p+1/i/hH".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(
         iso.components()[0].hydrogens()[0].isotope(),
         elements_rs::isotopes::HydrogenIsotope::H1
@@ -632,4 +651,118 @@ fn test_proton_only_isotope_protium() {
 fn test_normal_inchi_has_main_layer() {
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
     assert!(inchi.main_layer().is_some());
+}
+
+#[test]
+fn test_empty_q_part_means_zero_charge() {
+    let inchi: InChI = "InChI=1S/ClH.Na/h1H;/q;+1/p-1".parse().unwrap();
+    assert_eq!(inchi.charges(), Some([0i16, 1].as_slice()));
+}
+
+const ISOTOPIC_STEREO_BASE: &str =
+    "InChI=1S/C9H18O/c1-5-7(2)8(3)6-9(4)10/h9-10H,5-6H2,1-4H3/b8-7-/t9-/m0/s1/i10D";
+
+#[test]
+fn test_isotopic_stereo_absent_when_isotopes_keep_stereo() {
+    let inchi: InChI = ISOTOPIC_STEREO_BASE.parse().unwrap();
+    let isotopic = inchi.isotopic().expect("isotopic layer should be present");
+    assert!(isotopic.stereochemistry().is_none());
+}
+
+#[test]
+fn test_isotopic_stereo_layer_exposed() {
+    // Made-up: isotopic stereo that differs from the plain stereo.
+    let inchi: InChI = format!("{ISOTOPIC_STEREO_BASE}/b8-7+/t9+/m1/s1").parse().unwrap();
+    let plain = inchi.stereochemistry().expect("plain stereo layer");
+    assert_eq!(plain.tetrahedral().unwrap().components()[0][0].parity(), StereoParity::Minus);
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    let bond = &stereo.double_bond().expect("isotopic /b").components()[0][0];
+    assert_eq!((bond.atom1(), bond.atom2(), bond.parity()), (7, 6, StereoParity::Plus));
+    let tet = stereo.tetrahedral().expect("isotopic /t");
+    assert_eq!(tet.components()[0][0].atom(), 8);
+    assert_eq!(tet.components()[0][0].parity(), StereoParity::Plus);
+    assert_eq!(stereo.inverted_stereo_flag().unwrap().values(), &[Some(1)]);
+    assert_eq!(stereo.stereo_info().unwrap().value(), 1);
+}
+
+/// Parses `inchi` and returns the (atom, parity) pairs of the isotopic `/t`
+/// components.
+fn isotopic_tetrahedral(inchi: &InChI) -> Vec<Vec<(u16, StereoParity)>> {
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    stereo
+        .tetrahedral()
+        .expect("isotopic /t")
+        .components()
+        .iter()
+        .map(|component| component.iter().map(|c| (c.atom(), c.parity())).collect())
+        .collect()
+}
+
+#[test]
+fn test_isotopic_stereo_m_copies_plain_component() {
+    // `m` is the plain Stereo layer's component, so the accessor exposes the
+    // same centers as the plain `/t`.
+    let inchi: InChI = M_SHORTHAND_FIRST_TICKET_EXAMPLE.parse().unwrap();
+    assert_eq!(
+        isotopic_tetrahedral(&inchi),
+        [
+            vec![(6, StereoParity::Unknown), (8, StereoParity::Minus)],
+            vec![(4, StereoParity::Minus)]
+        ]
+    );
+    let plain = inchi.stereochemistry().unwrap().tetrahedral().unwrap();
+    assert_eq!(plain.components()[1][0].atom(), 4);
+}
+
+#[test]
+fn test_isotopic_stereo_m_first_and_last_component() {
+    let inchi: InChI = M_SHORTHAND_SECOND_TICKET_EXAMPLE.parse().unwrap();
+    assert_eq!(
+        isotopic_tetrahedral(&inchi),
+        [
+            vec![(7, StereoParity::Minus)],
+            vec![(2, StereoParity::Unknown), (4, StereoParity::Minus)],
+            vec![(2, StereoParity::Minus)],
+        ]
+    );
+}
+
+#[test]
+fn test_isotopic_stereo_counted_m_copies_consecutive_components() {
+    // `3*…;2m;` is three explicit components, then plain components 3 and 4,
+    // then an empty component.
+    let inchi: InChI = M_SHORTHAND_COUNTED.parse().unwrap();
+    let components = isotopic_tetrahedral(&inchi);
+    let center = |atom, parity| (atom, parity);
+    let explicit = vec![
+        center(11, StereoParity::Unknown),
+        center(13, StereoParity::Minus),
+        center(15, StereoParity::Minus),
+        center(16, StereoParity::Plus),
+    ];
+    let plain = vec![
+        center(13, StereoParity::Minus),
+        center(15, StereoParity::Minus),
+        center(16, StereoParity::Plus),
+    ];
+    assert_eq!(components.len(), 6);
+    assert!(components[..3].iter().all(|c| *c == explicit));
+    assert!(components[3..5].iter().all(|c| *c == plain));
+    assert_eq!(components[5].len(), 0);
+}
+
+#[test]
+fn test_isotopic_stereo_m_double_bonds() {
+    let inchi: InChI = M_SHORTHAND_DOUBLE_BONDS.parse().unwrap();
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    let components = stereo.double_bond().expect("isotopic /b").components();
+    assert_eq!(components.len(), 4);
+    assert_eq!(components[0].len(), 2);
+    assert_eq!(components[1].len(), 0);
+    let plain = &inchi.stereochemistry().unwrap().double_bond().unwrap().components()[2];
+    assert_eq!(&components[2], plain);
+    assert_eq!(
+        (plain[0].atom1(), plain[0].atom2(), plain[0].parity()),
+        (3, 2, StereoParity::Minus)
+    );
 }

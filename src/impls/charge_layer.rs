@@ -11,8 +11,9 @@ use crate::{
 
 /// Parses a charge value from a character iterator.
 ///
-/// Expected formats: empty → 0, `+N` → +N, `-N` → −N.
-/// InChI charges always carry an explicit sign for nonzero values.
+/// Expected formats: empty → 0 (callers that forbid it must check), `+N` → +N,
+/// `-N` → −N. InChI charges always carry an explicit sign; an explicit zero is
+/// rejected.
 pub(crate) fn parse_charge(s: &str) -> Result<i16, Error<u16>> {
     if s.is_empty() {
         return Ok(0);
@@ -42,6 +43,10 @@ pub(crate) fn parse_charge(s: &str) -> Result<i16, Error<u16>> {
         return Err(Error::InvalidChargeValue(c));
     }
 
+    if magnitude == 0 {
+        return Err(Error::InvalidChargeValue('0'));
+    }
+
     if negative {
         i16::try_from(magnitude).map(|v| -v).or({
             // magnitude == 32768 is valid as -32768 (i16::MIN)
@@ -65,6 +70,7 @@ impl FromStrWithContext for ChargeSubLayer {
 
         let mut subformulas = context.subformulas();
         let mut charges = alloc::vec::Vec::with_capacity(context.number_of_mixtures());
+        let mut any_charged = false;
 
         for component_str in s.split(';') {
             // Detect optional n* repetition prefix (e.g. "2*+1" → reps=2,
@@ -86,6 +92,7 @@ impl FromStrWithContext for ChargeSubLayer {
             ))?;
 
             let charge = parse_charge(component_str)?;
+            any_charged |= !component_str.is_empty();
 
             charges.push(charge);
             for _ in 1..reps {
@@ -100,6 +107,11 @@ impl FromStrWithContext for ChargeSubLayer {
             return Err(Error::FormulaAndConnectionLayerMixtureMismatch(
                 context.number_of_mixtures(),
             ));
+        }
+
+        // A `/q` layer whose parts are all empty carries no information.
+        if !any_charged {
+            return Err(Error::InvalidChargeValue(';'));
         }
 
         Ok(ChargeSubLayer { charges })
@@ -160,10 +172,15 @@ mod tests {
     }
 
     #[test]
-    fn test_empty_body_implies_zero() {
-        // "q" with nothing after prefix → single empty component → charge 0
-        let result = parse("q", "O").unwrap();
-        assert_eq!(result.charges, &[0]);
+    fn test_empty_part_beside_charged_part_implies_zero() {
+        let result = parse("q;+1", "ClH.Na").unwrap();
+        assert_eq!(result.charges, &[0, 1]);
+    }
+
+    #[test]
+    fn test_all_empty_parts_rejected() {
+        assert!(parse("q", "O").is_err());
+        assert!(parse("q;", "ClH.Na").is_err());
     }
 
     #[test]

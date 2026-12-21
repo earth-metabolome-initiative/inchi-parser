@@ -30,7 +30,7 @@ fn validate_atom_index<Idx: IndexLike>(
 ///
 /// Atom indices are converted from 1-based to 0-based here.
 /// `num_atoms` comes from the subformula's non-hydrogen atom count and is used
-/// to pre-size the `fixed_h` array.
+/// to pre-size the `immobile_hydrogens` array.
 pub(super) fn parse_component<Idx>(
     input: &str,
     num_atoms: usize,
@@ -39,7 +39,7 @@ where
     Idx: IndexLike,
     u8: TryFrom<Idx, Error = core::num::TryFromIntError>,
 {
-    let mut fixed_h: Vec<u8> = alloc::vec![0u8; num_atoms];
+    let mut immobile_hydrogens: Vec<u8> = alloc::vec![0u8; num_atoms];
     let mut mobile_groups: Vec<MobileHydrogenGroup<Idx>> = Vec::new();
 
     // Pending atom indices (1-based) accumulated before the H token
@@ -117,10 +117,10 @@ where
                     }
                 }
                 HydrogenLayerSubTokens::H(count) => {
-                    // Assign fixed H count to all pending atoms
+                    // Assign immobile H count to all pending atoms
                     for idx in atom_buf.drain(..) {
                         let zero_based = validate_atom_index(idx, num_atoms)?;
-                        fixed_h[zero_based] = count;
+                        immobile_hydrogens[zero_based] = count;
                     }
                 }
                 HydrogenLayerSubTokens::SharedHydrogens { count, negative_count } => {
@@ -156,5 +156,5 @@ where
         )));
     }
 
-    Ok(HydrogenComponent { fixed_h, mobile_groups })
+    Ok(HydrogenComponent { immobile_hydrogens, mobile_groups })
 }

@@ -1,15 +1,17 @@
 use alloc::vec::Vec;
 use core::str::FromStr;
 
+use molecular_formulas::InChIFormula;
+
 use crate::{
     errors::Error,
     inchi::{
-        InChI, IsotopeLayer, MainLayer,
+        InChI, IsotopicLayer, MainLayer,
         charge_layer::ChargeSubLayer,
-        isotope_layer::IsotopeComponent,
+        isotopic_layer::IsotopeComponent,
         proton_layer::ProtonSublayer,
         stereochemistry_layer::{
-            AlleneSublayer, DoubleBondSublayer, StereoChemistryInformationSublayer,
+            DoubleBondSublayer, InvertedStereoFlagSublayer, StereoChemistryInformationSublayer,
             StereochemistryLayer, TetrahedralSublayer,
         },
     },
@@ -22,50 +24,86 @@ use crate::{
 
 /// Parses a proton-only InChI (no chemical formula).
 ///
-/// After the `/` separator, the input starts with `p` and may optionally
-/// include an isotope layer in the form `/i/hXY`.
-fn parse_proton_only<V: Version>(mut s: &str) -> Result<InChI<V>, Error<u16>> {
+/// After the `/` separator, the input starts with `p` and may be followed by
+/// an isotopic layer with an empty body and a hydrogen isotope sublayer:
+/// `/i/hXY`.
+fn parse_proton_only<V: Version>(full: &str) -> Result<InChI<V>, Error<u16>> {
+    let mut s = full;
     let proton = ProtonSublayer::try_build_layer(&mut s, ())?;
 
-    // Parse optional isotope layer: only `/i/hXY` form is valid here
-    // (empty atom body + hydrogen isotope sublayer).
-    let isotope = if s.starts_with(IsotopeLayer::PREFIX) {
-        // Consume the "i" segment
-        let (_, mut remainder) = s.split_once('/').unwrap_or((s, ""));
-
-        // Check for hydrogen isotope sublayer (/hD, /hT, /hH)
-        let hydrogens = if remainder.starts_with('h')
-            && remainder.as_bytes().get(1).is_some_and(|&b| b == b'D' || b == b'T' || b == b'H')
-        {
-            let (h_seg, rest) = remainder.split_once('/').unwrap_or((remainder, ""));
-            remainder = rest;
-            super::isotope_layer::parse_h_isotope_segment(h_seg)?
-        } else {
-            Vec::new()
-        };
-
-        s = remainder;
-        Some(IsotopeLayer {
+    let isotopic = if let Some(after_i) = s.strip_prefix(IsotopicLayer::PREFIX) {
+        let (body, rest) = after_i.split_once('/').unwrap_or((after_i, ""));
+        if !body.is_empty() {
+            return Err(Error::UnrecognizedLayerPrefix(IsotopicLayer::PREFIX));
+        }
+        let (h_seg, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let hydrogens = super::isotopic_layer::parse_h_isotope_segment(h_seg)?;
+        if hydrogens.is_empty() {
+            return Err(Error::UnrecognizedLayerPrefix(IsotopicLayer::PREFIX));
+        }
+        s = rest;
+        Some(IsotopicLayer {
             components: alloc::vec![IsotopeComponent { atoms: Vec::new(), hydrogens }],
+            stereochemistry: None,
         })
     } else {
         None
     };
 
-    if !s.is_empty() {
-        return Err(Error::UnrecognizedLayerPrefix(s.chars().next().unwrap_or('/')));
-    }
+    reject_leftover(s)?;
+    reject_trailing_slash(full)?;
 
     Ok(InChI {
         main_layer: None,
         charge: None,
         proton,
         stereochemistry: None,
-        isotope,
-        fixed_hydrogen: None,
-        reconnected: None,
+        isotopic,
         _version: core::marker::PhantomData,
     })
+}
+
+/// Fails if any segment was not consumed by the layers read so far.
+fn reject_leftover(s: &str) -> Result<(), Error<u16>> {
+    match s.chars().next() {
+        None => Ok(()),
+        Some(prefix) => Err(Error::UnrecognizedLayerPrefix(prefix)),
+    }
+}
+
+/// Segment splitting swallows a final `/`, so it is checked on the full input.
+fn reject_trailing_slash(s: &str) -> Result<(), Error<u16>> {
+    if s.ends_with('/') { Err(Error::UnrecognizedLayerPrefix('/')) } else { Ok(()) }
+}
+
+/// Reads the `/b`, `/t`, `/m`, `/s` sublayers, in that order.
+///
+/// `plain` is the plain Stereo layer when reading the isotopic one, whose
+/// `/b` and `/t` components may be abbreviated as `m` ("same as plain").
+fn parse_stereochemistry(
+    s: &mut &str,
+    formula: &InChIFormula,
+    plain: Option<&StereochemistryLayer>,
+) -> Result<Option<StereochemistryLayer>, Error<u16>> {
+    let double_bond = DoubleBondSublayer::try_build_layer(
+        s,
+        (formula, plain.and_then(StereochemistryLayer::double_bond)),
+    )?;
+    let tetrahedral = TetrahedralSublayer::try_build_layer(
+        s,
+        (formula, plain.and_then(StereochemistryLayer::tetrahedral)),
+    )?;
+    let inverted_stereo_flag = InvertedStereoFlagSublayer::try_build_layer(s, ())?;
+    let stereo_info = StereoChemistryInformationSublayer::try_build_layer(s, ())?;
+
+    if double_bond.is_none()
+        && tetrahedral.is_none()
+        && inverted_stereo_flag.is_none()
+        && stereo_info.is_none()
+    {
+        return Ok(None);
+    }
+    Ok(Some(StereochemistryLayer { double_bond, tetrahedral, inverted_stereo_flag, stereo_info }))
 }
 
 impl<V: Version> FromStr for InChI<V> {
@@ -103,54 +141,30 @@ impl<V: Version> FromStr for InChI<V> {
 
         let proton = ProtonSublayer::try_build_layer(&mut layer_remainder, ())?;
 
-        let double_bond = DoubleBondSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let tetrahedral = TetrahedralSublayer::try_build_layer(
-            &mut layer_remainder,
-            main_layer.chemical_formula(),
-        )?;
-        let allene = AlleneSublayer::try_build_layer(&mut layer_remainder, ())?;
-        let stereo_info =
-            StereoChemistryInformationSublayer::try_build_layer(&mut layer_remainder, ())?;
+        let stereochemistry =
+            parse_stereochemistry(&mut layer_remainder, main_layer.chemical_formula(), None)?;
 
-        let stereochemistry = if double_bond.is_some()
-            || tetrahedral.is_some()
-            || allene.is_some()
-            || stereo_info.is_some()
-        {
-            Some(StereochemistryLayer { double_bond, tetrahedral, allene, stereo_info })
-        } else {
-            None
-        };
-
-        let isotope = IsotopeLayer::try_build_layer(
+        let mut isotopic = IsotopicLayer::try_build_layer(
             &mut layer_remainder,
             (main_layer.chemical_formula(), None),
         )?;
-
-        // Validate that every remaining segment starts with a known layer
-        // prefix.
-        if !layer_remainder.is_empty() {
-            for segment in layer_remainder.split('/') {
-                let Some(prefix) = segment.chars().next() else {
-                    return Err(Error::UnrecognizedLayerPrefix('/'));
-                };
-                if !crate::constants::KNOWN_LAYER_PREFIXES.contains(&prefix) {
-                    return Err(Error::UnrecognizedLayerPrefix(prefix));
-                }
-            }
+        if let Some(isotopic) = &mut isotopic {
+            isotopic.stereochemistry = parse_stereochemistry(
+                &mut layer_remainder,
+                main_layer.chemical_formula(),
+                stereochemistry.as_ref(),
+            )?;
         }
+
+        reject_leftover(layer_remainder)?;
+        reject_trailing_slash(s)?;
 
         Ok(InChI {
             main_layer: Some(main_layer),
             charge,
             proton,
             stereochemistry,
-            isotope,
-            fixed_hydrogen: None,
-            reconnected: None,
+            isotopic,
             _version: core::marker::PhantomData,
         })
     }

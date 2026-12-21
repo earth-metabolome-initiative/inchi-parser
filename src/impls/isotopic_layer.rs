@@ -5,7 +5,7 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 
 use crate::{
     errors::Error,
-    inchi::isotope_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopeLayer},
+    inchi::isotopic_layer::{IsotopeAtom, IsotopeComponent, IsotopeHydrogen, IsotopicLayer},
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
         prefix::Prefix,
@@ -146,7 +146,7 @@ fn parse_atom_specs(s: &str) -> Result<Vec<IsotopeAtom>, Error<u16>> {
     Ok(atoms)
 }
 
-impl FromStrWithContext for IsotopeLayer {
+impl FromStrWithContext for IsotopicLayer {
     type Context<'a> = (&'a InChIFormula, Option<&'a str>);
     type Input<'a> = &'a str;
     type Idx = u16;
@@ -169,7 +169,7 @@ impl FromStrWithContext for IsotopeLayer {
         if s.is_empty() {
             let components =
                 vec![IsotopeComponent { atoms: Vec::new(), hydrogens: shared_hydrogens }];
-            return Ok(IsotopeLayer { components });
+            return Ok(IsotopicLayer { components, stereochemistry: None });
         }
 
         let mut subformulas = formula.subformulas();
@@ -210,11 +210,11 @@ impl FromStrWithContext for IsotopeLayer {
             ));
         }
 
-        Ok(IsotopeLayer { components })
+        Ok(IsotopicLayer { components, stereochemistry: None })
     }
 }
 
-impl PrefixFromStrWithContext for IsotopeLayer {
+impl PrefixFromStrWithContext for IsotopicLayer {
     fn try_build_layer(
         input: &mut &str,
         context: Self::Context<'_>,
@@ -255,15 +255,15 @@ mod tests {
     use molecular_formulas::InChIFormula;
 
     use crate::{
-        errors::Error, inchi::isotope_layer::IsotopeLayer, traits::parse::FromStrWithContext,
+        errors::Error, inchi::isotopic_layer::IsotopicLayer, traits::parse::FromStrWithContext,
     };
 
     fn formula(s: &str) -> InChIFormula {
         InChIFormula::from_str(s).expect("valid formula")
     }
 
-    fn parse(i_layer: &str, h_seg: Option<&str>, ctx: &str) -> Result<IsotopeLayer, Error<u16>> {
-        IsotopeLayer::from_str_with_context(i_layer, (&formula(ctx), h_seg))
+    fn parse(i_layer: &str, h_seg: Option<&str>, ctx: &str) -> Result<IsotopicLayer, Error<u16>> {
+        IsotopicLayer::from_str_with_context(i_layer, (&formula(ctx), h_seg))
     }
 
     #[test]
@@ -393,14 +393,14 @@ mod tests {
 
     #[test]
     fn test_component_count_mismatch_too_many() {
-        // Formula has 1 component but isotope layer has 2
+        // Formula has 1 component but isotopic layer has 2
         let err = parse("i1+1;2+1", None, "CH4").unwrap_err();
         assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
     }
 
     #[test]
     fn test_component_count_mismatch_too_few() {
-        // Formula has 2 components but isotope layer has 1
+        // Formula has 2 components but isotopic layer has 1
         let err = parse("i1+1", None, "CH4.C2H6").unwrap_err();
         assert!(matches!(err, Error::FormulaAndConnectionLayerMixtureMismatch(_)));
     }
@@ -434,7 +434,7 @@ mod tests {
         // Simulates "i1+1/hD2/f..." — should consume both i and h segments
         let f = formula("CH4");
         let mut input = "i1+1/hD2/f1";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, "f1"); // only /f remains
         assert_eq!(result.components[0].atoms.len(), 1);
         assert_eq!(result.components[0].hydrogens.len(), 1);
@@ -447,7 +447,7 @@ mod tests {
         // layer
         let f = formula("H2O");
         let mut input = "i/h1H2";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, "h1H2"); // /h1H2 is NOT consumed
         assert_eq!(result.components[0].hydrogens.len(), 0);
     }
@@ -456,7 +456,7 @@ mod tests {
     fn test_try_build_layer_not_present() {
         let f = formula("CH4");
         let mut input = "f1";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap();
         assert!(result.is_none());
         assert_eq!(input, "f1"); // input unchanged
     }
@@ -466,7 +466,7 @@ mod tests {
         // "i/hD2" with no trailing segments
         let f = formula("H2O");
         let mut input = "i/hD2";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, ""); // fully consumed
         assert_eq!(result.components[0].hydrogens[0].isotope, HydrogenIsotope::D);
         assert_eq!(result.components[0].hydrogens[0].count, 2);
@@ -525,7 +525,7 @@ mod tests {
         // Empty atom body with multi-component formula → shortcut returns 1
         // component. This is the documented behavior: empty body + h
         // sublayer is a single-component shorthand. Multi-component
-        // isotope layers use semicolons in the atom body.
+        // isotopic layers use semicolons in the atom body.
         let result = parse("i", Some("hD2"), "H2O.CH4").unwrap();
         assert_eq!(result.components.len(), 1);
     }
@@ -537,7 +537,7 @@ mod tests {
         // "i/h" — 'h' at end with nothing after it; get(1) returns None
         let f = formula("H2O");
         let mut input = "i/h";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, "h"); // bare /h is NOT consumed as isotope sublayer
         assert_eq!(result.components[0].hydrogens.len(), 0);
     }
@@ -547,7 +547,7 @@ mod tests {
         // "i/h/f1" — 'h' followed by '/', get(1) is b'/' → not D/T/H
         let f = formula("H2O");
         let mut input = "i/h/f1";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, "h/f1"); // /h/f1 is NOT consumed
         assert_eq!(result.components[0].hydrogens.len(), 0);
     }
@@ -557,7 +557,7 @@ mod tests {
         // Just "i" with nothing after — no slash at all
         let f = formula("H2O");
         let mut input = "i";
-        let result = IsotopeLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
+        let result = IsotopicLayer::try_build_layer(&mut input, (&f, None)).unwrap().unwrap();
         assert_eq!(input, "");
         assert_eq!(result.components[0].atoms.len(), 0);
         assert_eq!(result.components[0].hydrogens.len(), 0);

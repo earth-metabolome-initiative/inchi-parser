@@ -1,9 +1,10 @@
-//! Module for the isotope layer of an InChI.
+//! Module for the isotopic layer of an InChI.
 
 use alloc::vec::Vec;
 
 use elements_rs::isotopes::HydrogenIsotope;
 
+use super::stereochemistry_layer::StereochemistryLayer;
 use crate::traits::prefix::Prefix;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,7 +20,7 @@ pub struct IsotopeAtom {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// A hydrogen isotope specification within the isotope layer.
+/// A hydrogen isotope specification within the isotopic layer.
 pub struct IsotopeHydrogen {
     /// Which hydrogen isotope (D, T, or H1).
     pub(crate) isotope: HydrogenIsotope,
@@ -37,9 +38,11 @@ pub struct IsotopeComponent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The isotope layer of an InChI.
-pub struct IsotopeLayer {
+/// The isotopic layer of an InChI.
+pub struct IsotopicLayer {
     pub(crate) components: Vec<IsotopeComponent>,
+    /// Stereo layer that applies once the isotopes are taken into account.
+    pub(crate) stereochemistry: Option<StereochemistryLayer>,
 }
 
 impl IsotopeAtom {
@@ -91,14 +94,21 @@ impl IsotopeComponent {
     }
 }
 
-impl IsotopeLayer {
+impl IsotopicLayer {
     /// Returns the per-component isotope specifications.
     #[must_use]
     pub fn components(&self) -> &[IsotopeComponent] {
         &self.components
     }
+
+    /// Returns the isotopic stereo layer (`/b /t /m /s` after `/i`), or
+    /// `None` when the isotopes do not change the stereo.
+    #[must_use]
+    pub fn stereochemistry(&self) -> Option<&StereochemistryLayer> {
+        self.stereochemistry.as_ref()
+    }
 }
 
-impl Prefix for IsotopeLayer {
+impl Prefix for IsotopicLayer {
     const PREFIX: char = 'i';
 }
