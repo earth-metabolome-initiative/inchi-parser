@@ -1,4 +1,4 @@
-//! Module for the isotope layer of an InChI.
+//! Module for the isotopic layer of an InChI.
 
 use alloc::vec::Vec;
 
@@ -19,7 +19,7 @@ pub struct IsotopeAtom {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// A hydrogen isotope specification within the isotope layer.
+/// A hydrogen isotope specification within the isotopic layer.
 pub struct IsotopeHydrogen {
     /// Which hydrogen isotope (D, T, or H1).
     pub(crate) isotope: HydrogenIsotope,
@@ -37,8 +37,8 @@ pub struct IsotopeComponent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The isotope layer of an InChI.
-pub struct IsotopeLayer {
+/// The isotopic layer of an InChI.
+pub struct IsotopicLayer {
     pub(crate) components: Vec<IsotopeComponent>,
 }
 
@@ -91,7 +91,7 @@ impl IsotopeComponent {
     }
 }
 
-impl IsotopeLayer {
+impl IsotopicLayer {
     /// Returns the per-component isotope specifications.
     #[must_use]
     pub fn components(&self) -> &[IsotopeComponent] {
@@ -99,6 +99,6 @@ impl IsotopeLayer {
     }
 }
 
-impl Prefix for IsotopeLayer {
+impl Prefix for IsotopicLayer {
     const PREFIX: char = 'i';
 }

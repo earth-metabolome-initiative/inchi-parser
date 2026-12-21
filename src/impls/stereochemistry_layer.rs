@@ -5,8 +5,8 @@ use molecular_formulas::{BaselineDigit, InChIFormula, MolecularFormula, try_fold
 use crate::{
     errors::Error,
     inchi::stereochemistry_layer::{
-        AlleneSublayer, DoubleBondStereo, DoubleBondSublayer, StereoChemistryInformationSublayer,
-        StereoParity, TetrahedralStereo, TetrahedralSublayer,
+        DoubleBondStereo, DoubleBondSublayer, InvertedStereoFlagSublayer,
+        StereoChemistryInformationSublayer, StereoParity, TetrahedralStereo, TetrahedralSublayer,
     },
     traits::{
         parse::{FromStrWithContext, PrefixFromStrWithContext},
@@ -213,9 +213,9 @@ impl FromStrWithContext for TetrahedralSublayer {
 
 impl PrefixFromStrWithContext for TetrahedralSublayer {}
 
-// --- AlleneSublayer ---
+// --- InvertedStereoFlagSublayer ---
 
-impl FromStrWithContext for AlleneSublayer {
+impl FromStrWithContext for InvertedStereoFlagSublayer {
     type Context<'a> = ();
     type Input<'a> = &'a str;
     type Idx = u16;
@@ -241,11 +241,11 @@ impl FromStrWithContext for AlleneSublayer {
             }
         }
 
-        Ok(AlleneSublayer { values })
+        Ok(InvertedStereoFlagSublayer { values })
     }
 }
 
-impl PrefixFromStrWithContext for AlleneSublayer {}
+impl PrefixFromStrWithContext for InvertedStereoFlagSublayer {}
 
 // --- StereoChemistryInformationSublayer ---
 
@@ -283,8 +283,8 @@ mod tests {
     use crate::{
         errors::Error,
         inchi::stereochemistry_layer::{
-            AlleneSublayer, DoubleBondSublayer, StereoChemistryInformationSublayer, StereoParity,
-            TetrahedralSublayer,
+            DoubleBondSublayer, InvertedStereoFlagSublayer, StereoChemistryInformationSublayer,
+            StereoParity, TetrahedralSublayer,
         },
         traits::parse::FromStrWithContext,
     };
@@ -446,65 +446,65 @@ mod tests {
 
     #[test]
     fn test_m_zero() {
-        let result = AlleneSublayer::from_str_with_context("m0", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m0", ()).unwrap();
         assert_eq!(result.values, &[Some(0)]);
     }
 
     #[test]
     fn test_m_one() {
-        let result = AlleneSublayer::from_str_with_context("m1", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m1", ()).unwrap();
         assert_eq!(result.values, &[Some(1)]);
     }
 
     #[test]
     fn test_m_zero_dot() {
-        let result = AlleneSublayer::from_str_with_context("m0.", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m0.", ()).unwrap();
         assert_eq!(result.values, &[Some(0), None]);
     }
 
     #[test]
     fn test_m_one_dot() {
-        let result = AlleneSublayer::from_str_with_context("m1.", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m1.", ()).unwrap();
         assert_eq!(result.values, &[Some(1), None]);
     }
 
     #[test]
     fn test_m_two_digits_same_group() {
         // m00. → two components value 0 in first group, empty second group
-        let result = AlleneSublayer::from_str_with_context("m00.", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m00.", ()).unwrap();
         assert_eq!(result.values, &[Some(0), Some(0), None]);
     }
 
     #[test]
     fn test_m_two_digits_no_dot() {
         // m01 → two components: first 0, second 1
-        let result = AlleneSublayer::from_str_with_context("m01", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m01", ()).unwrap();
         assert_eq!(result.values, &[Some(0), Some(1)]);
     }
 
     #[test]
     fn test_m_empty_first_group() {
         // m.11 → first group empty, then two components value 1
-        let result = AlleneSublayer::from_str_with_context("m.11", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m.11", ()).unwrap();
         assert_eq!(result.values, &[None, Some(1), Some(1)]);
     }
 
     #[test]
     fn test_m_two_digits_trailing_dot() {
         // m11. → two components value 1, empty third group
-        let result = AlleneSublayer::from_str_with_context("m11.", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m11.", ()).unwrap();
         assert_eq!(result.values, &[Some(1), Some(1), None]);
     }
 
     #[test]
     fn test_m_wrong_prefix() {
-        let err = AlleneSublayer::from_str_with_context("s1", ()).unwrap_err();
+        let err = InvertedStereoFlagSublayer::from_str_with_context("s1", ()).unwrap_err();
         assert!(matches!(err, Error::WrongPrefix));
     }
 
     #[test]
     fn test_m_invalid_value() {
-        let err = AlleneSublayer::from_str_with_context("m2", ()).unwrap_err();
+        let err = InvertedStereoFlagSublayer::from_str_with_context("m2", ()).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('2')));
     }
 
@@ -656,20 +656,20 @@ mod tests {
     #[test]
     fn test_m_multiple_dots() {
         // m0..1 → three groups: first has '0', second empty, third has '1'
-        let result = AlleneSublayer::from_str_with_context("m0..1", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m0..1", ()).unwrap();
         assert_eq!(result.values, &[Some(0), None, Some(1)]);
     }
 
     #[test]
     fn test_m_all_empty() {
         // m.. → two dots = three groups all empty
-        let result = AlleneSublayer::from_str_with_context("m..", ()).unwrap();
+        let result = InvertedStereoFlagSublayer::from_str_with_context("m..", ()).unwrap();
         assert_eq!(result.values, &[None, None, None]);
     }
 
     #[test]
     fn test_m_letter_rejected() {
-        let err = AlleneSublayer::from_str_with_context("ma", ()).unwrap_err();
+        let err = InvertedStereoFlagSublayer::from_str_with_context("ma", ()).unwrap_err();
         assert!(matches!(err, Error::InvalidStereoValue('a')));
     }
 
@@ -698,7 +698,7 @@ mod tests {
     #[test]
     fn test_m_try_build_layer_consumes_segment() {
         let mut input = "m0/s1";
-        let result = AlleneSublayer::try_build_layer(&mut input, ()).unwrap().unwrap();
+        let result = InvertedStereoFlagSublayer::try_build_layer(&mut input, ()).unwrap().unwrap();
         assert_eq!(result.values, &[Some(0)]);
         assert_eq!(input, "s1"); // /m consumed
     }

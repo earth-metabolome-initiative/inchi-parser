@@ -212,10 +212,10 @@ fn test_proton_without_charge_layer() {
 }
 
 #[test]
-fn test_isotope_layer_deuterated_water() {
+fn test_isotopic_layer_deuterated_water() {
     // InChI=1S/H2O/h1H2/i/hD2 → deuterated water
     let inchi: InChI = "InChI=1S/H2O/h1H2/i/hD2".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components().len(), 1);
     assert_eq!(iso.components()[0].atoms().len(), 0);
     assert_eq!(iso.components()[0].hydrogens().len(), 1);
@@ -227,24 +227,24 @@ fn test_isotope_layer_deuterated_water() {
 }
 
 #[test]
-fn test_no_isotope_layer() {
+fn test_no_isotopic_layer() {
     // Plain ethanol has no /i layer
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
 }
 
 #[test]
 fn test_h2_formula_parses() {
     // H2 with h1H — H-only formula
     let inchi: InChI = "InChI=1S/H2/h1H".parse().unwrap();
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
 }
 
 #[test]
 fn test_isotope_zero_mass_shift() {
     // Rn with i1+0 — zero mass shift
     let inchi: InChI = "InChI=1S/Rn/i1+0".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components()[0].atoms()[0].mass_shift(), Some(0));
 }
 
@@ -252,7 +252,7 @@ fn test_isotope_zero_mass_shift() {
 fn test_isotope_atom_level_deuterium() {
     // CH4 with i1D — atom-level deuterium
     let inchi: InChI = "InChI=1S/CH4/h1H4/i1D".parse().unwrap();
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     let atom = &iso.components()[0].atoms()[0];
     assert_eq!(atom.mass_shift(), None);
     assert_eq!(atom.hydrogen_isotopes().len(), 1);
@@ -276,8 +276,9 @@ fn test_stereo_tetrahedral_ascorbic_acid() {
     assert_eq!(tet.components()[0][0].parity(), StereoParity::Minus);
     assert_eq!(tet.components()[0][1].atom(), 4);
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Plus);
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0)]);
     let info = stereo.stereo_info().expect("stereo info sublayer should be present");
     assert_eq!(info.value(), 1);
 }
@@ -308,8 +309,9 @@ fn test_stereo_multi_component_nickel_porphyrin() {
     assert_eq!(tet.components()[0][1].atom(), 18);
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Minus);
     assert_eq!(tet.components()[1].len(), 0);
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), None]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), None]);
 }
 
 #[test]
@@ -348,8 +350,9 @@ fn test_stereo_m_multi_digit_groups() {
     // m00. → two components value 0 in first formula group, empty second
     let inchi: InChI = "InChI=1S/2C20H24N2O2.H2O4S/c2*1-3-13-12-22-9-7-14(13)10-19(22)20(23)16-6-8-21-18-5-4-15(24-2)11-17(16)18;1-5(2,3)4/h2*3-6,8,11,13-14,19-20,23H,1,7,9-10,12H2,2H3;(H2,1,2,3,4)/t2*13-,14?,19+,20-;/m00./s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), Some(0), None]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(0), None]);
 }
 
 #[test]
@@ -357,8 +360,9 @@ fn test_stereo_m_different_digits() {
     // m01 → two components: first 0, second 1
     let inchi: InChI = "InChI=1S/C9H13NO3.C4H6O6/c1-10-5-9(13)6-2-3-7(11)8(12)4-6;5-1(3(7)8)2(6)4(9)10/h2-4,9-13H,5H2,1H3;1-2,5-6H,(H,7,8)(H,9,10)/t9-;1-,2-/m01/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[Some(0), Some(1)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(1)]);
 }
 
 #[test]
@@ -366,8 +370,9 @@ fn test_stereo_m_empty_first_group() {
     // m.11 → first formula group empty, then two components value 1
     let inchi: InChI = "InChI=1S/C15H32N2.2C4H6O6/c1-16(12-6-7-13-16)10-4-3-5-11-17(2)14-8-9-15-17;2*5-1(3(7)8)2(6)4(9)10/h3-15H2,1-2H3;2*1-2,5-6H,(H,7,8)(H,9,10)/q+2;;/p-2/t;2*1-,2-/m.11/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
-    let allene = stereo.allene().expect("allene sublayer should be present");
-    assert_eq!(allene.values(), &[None, Some(1), Some(1)]);
+    let inverted_stereo_flag =
+        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+    assert_eq!(inverted_stereo_flag.values(), &[None, Some(1), Some(1)]);
 }
 
 // --- Corner case: /b without /t, /m, /s ---
@@ -385,7 +390,7 @@ fn test_stereo_b_only_no_t_m_s() {
     assert_eq!(db.components()[0][0].parity(), StereoParity::Plus);
     // No /t, /m, /s
     assert!(stereo.tetrahedral().is_none());
-    assert!(stereo.allene().is_none());
+    assert!(stereo.inverted_stereo_flag().is_none());
     assert!(stereo.stereo_info().is_none());
 }
 
@@ -401,7 +406,7 @@ fn test_stereo_b_only_many_bonds() {
         assert_eq!(bond.parity(), StereoParity::Plus);
     }
     assert!(stereo.tetrahedral().is_none());
-    assert!(stereo.allene().is_none());
+    assert!(stereo.inverted_stereo_flag().is_none());
     assert!(stereo.stereo_info().is_none());
 }
 
@@ -576,7 +581,7 @@ fn test_proton_only_simple() {
     let inchi: InChI = "InChI=1S/p+1".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    assert!(inchi.isotope().is_none());
+    assert!(inchi.isotopic().is_none());
     assert!(inchi.charges().is_none());
     assert!(inchi.stereochemistry().is_none());
 }
@@ -593,7 +598,7 @@ fn test_proton_only_isotope_deuterium() {
     let inchi: InChI = "InChI=1S/p+1/i/hD".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(iso.components().len(), 1);
     assert_eq!(iso.components()[0].atoms().len(), 0);
     assert_eq!(iso.components()[0].hydrogens().len(), 1);
@@ -609,7 +614,7 @@ fn test_proton_only_isotope_tritium() {
     let inchi: InChI = "InChI=1S/p+1/i/hT".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(
         iso.components()[0].hydrogens()[0].isotope(),
         elements_rs::isotopes::HydrogenIsotope::T
@@ -621,7 +626,7 @@ fn test_proton_only_isotope_protium() {
     let inchi: InChI = "InChI=1S/p+1/i/hH".parse().unwrap();
     assert!(inchi.main_layer().is_none());
     assert_eq!(inchi.proton_count(), Some(1));
-    let iso = inchi.isotope().expect("isotope layer should be present");
+    let iso = inchi.isotopic().expect("isotopic layer should be present");
     assert_eq!(
         iso.components()[0].hydrogens()[0].isotope(),
         elements_rs::isotopes::HydrogenIsotope::H1
