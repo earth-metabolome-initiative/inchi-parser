@@ -83,3 +83,23 @@ fn unparsable_text_returns_the_parse_error() {
     let expected = text.parse::<inchi_parser::inchi::InChI>().unwrap_err();
     assert_eq!(InChIKey::from_inchi(text).unwrap_err(), expected);
 }
+
+const DERIVED_KEYS: &[(&str, &str)] = &[
+    // Alanine, stereo layer.
+    (
+        "InChI=1S/C3H7NO2/c1-2(4)3(5)6/h2H,4H2,1H3,(H,5,6)/t2-/m0/s1",
+        "QNAYBMKLOCPYGJ-REOHCLBHSA-N",
+    ),
+    // Heavy water, isotopic layer with its own /h.
+    ("InChI=1S/H2O/h1H2/i/hD2", "XLYOFNOQVPJJNP-ZSJDYOACSA-N"),
+    // Ethanol-1-d, isotopic layer.
+    ("InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/i1D", "LFQSCWFLJHTTHZ-MICDWDOJSA-N"),
+];
+
+#[test]
+fn stereo_isotope_block_keys_from_inchi() {
+    for (inchi, expected) in DERIVED_KEYS {
+        let key = InChIKey::from_inchi(inchi).unwrap();
+        assert_eq!(key.as_str(), *expected, "input {inchi:?}");
+    }
+}
