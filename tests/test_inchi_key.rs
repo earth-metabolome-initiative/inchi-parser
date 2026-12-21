@@ -83,3 +83,30 @@ fn unparsable_text_returns_the_parse_error() {
     let expected = text.parse::<inchi_parser::inchi::InChI>().unwrap_err();
     assert_eq!(InChIKey::from_inchi(text).unwrap_err(), expected);
 }
+
+const GLYCINE: &str = "InChI=1S/C2H5NO2/c3-1-2(4)5/h1,3H2,(H,4,5)";
+
+const INCHI_TO_KEY: &[(&str, &str)] = &[
+    ("InChI=1S/C2H5NO2/c3-1-2(4)5/h1,3H2,(H,4,5)/p-1", "DHMQDGOQFOQNFH-UHFFFAOYSA-M"),
+    ("InChI=1S/C2H5NO2/c3-1-2(4)5/h1,3H2,(H,4,5)/p+1", "DHMQDGOQFOQNFH-UHFFFAOYSA-O"),
+    ("InChI=1S/ClH.Na/h1H;/q;+1/p-1", "FAPWRFPIFSIZLT-UHFFFAOYSA-M"),
+    // Proton only: no `/` before `p`, so no flag is split off.
+    ("InChI=1S/p+1", "GPRLSGONYQIRFK-UHFFFAOYSA-N"),
+];
+
+#[test]
+fn inchi_to_key_case_table() {
+    for (inchi, key) in INCHI_TO_KEY {
+        assert_eq!(InChIKey::from_inchi(inchi).unwrap().as_str(), *key, "input {inchi:?}");
+    }
+}
+
+#[test]
+fn protonation_beyond_twelve_gives_flag_a() {
+    let neutral = InChIKey::from_inchi(GLYCINE).unwrap();
+    for sign in ["+", "-"] {
+        let key = InChIKey::from_inchi(&format!("{GLYCINE}/p{sign}13")).unwrap();
+        assert_eq!(key.as_str().as_bytes()[26], b'A', "sign {sign}");
+        assert_eq!(key.as_str()[..25], neutral.as_str()[..25], "sign {sign}");
+    }
+}
