@@ -9,6 +9,14 @@
 //! ```bash
 //! cargo test --release --test test_pubchem -- --ignored --nocapture
 //! ```
+//!
+//! Every row must parse and `InChIKey::from_inchi` must equal PubChem's
+//! InChIKey. Parse failures are written to `tests/failed_inchis.txt` and key
+//! mismatches to `tests/mismatched_inchi_keys.txt`; the test fails if either
+//! is non-empty.
+//!
+//! Set the `PUBCHEM_FILE` environment variable to use an existing file at
+//! another path; it is never downloaded.
 use std::{
     collections::HashMap,
     fs::File,
@@ -18,7 +26,7 @@ use std::{
 
 use csv::ReaderBuilder;
 use flate2::read::GzDecoder;
-use inchi_parser::inchi::InChI;
+use inchi_parser::{inchi::InChI, inchi_key::InChIKey};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::Deserialize;
 
@@ -104,20 +112,33 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
     let start = std::time::Instant::now();
     let mut parsed_count = 0u64;
     let mut error_examples: HashMap<String, Vec<String>> = HashMap::new();
+    let mut failure_count = 0u64;
+    // (InChI, expected key, computed key)
+    let mut mismatches: Vec<(String, String, String)> = Vec::new();
+    let mut mismatch_count = 0u64;
 
     for result in csv_reader.deserialize::<PubChemCompound>() {
         let compound = result?;
         pb.inc(1);
 
-        match compound.inchi.parse::<InChI>() {
-            Ok(_) => {}
-            Err(e) => {
-                let error_key = e.to_string();
-                let entry = error_examples.entry(error_key).or_default();
-                if entry.len() < 2 {
-                    entry.push(compound.inchi);
-                }
+        let mut record_failure = |error_key: String, inchi: &str| {
+            failure_count += 1;
+            let entry = error_examples.entry(error_key).or_default();
+            if entry.len() < 2 {
+                entry.push(inchi.to_owned());
             }
+        };
+
+        match compound.inchi.parse::<InChI>() {
+            Ok(_) => match InChIKey::from_inchi(&compound.inchi) {
+                Ok(key) if key.as_str() == compound.inchi_key => {}
+                Ok(key) => {
+                    mismatch_count += 1;
+                    mismatches.push((compound.inchi, compound.inchi_key, key.as_str().to_owned()));
+                }
+                Err(e) => record_failure(format!("InChIKey: {e}"), &compound.inchi),
+            },
+            Err(e) => record_failure(e.to_string(), &compound.inchi),
         }
 
         parsed_count += 1;
@@ -150,6 +171,26 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
         println!("Wrote {} error types to failed_inchis.txt", error_examples.len());
     }
 
+    if !mismatches.is_empty() {
+        let mut file = File::create("tests/mismatched_inchi_keys.txt")?;
+
+        for (inchi, expected, actual) in &mismatches {
+            writeln!(file, "InChI: {inchi}")?;
+            writeln!(file, "  Expected: {expected}")?;
+            writeln!(file, "  Actual:   {actual}")?;
+            writeln!(file)?;
+        }
+
+        println!("Wrote {} key mismatches to mismatched_inchi_keys.txt", mismatches.len());
+    }
+
+    if failure_count > 0 || mismatch_count > 0 {
+        return Err(format!(
+            "{failure_count} parse failures, {mismatch_count} key mismatches out of {parsed_count} compounds"
+        )
+        .into());
+    }
+
     Ok(())
 }
 
@@ -161,11 +202,16 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
 ///
 /// <https://ftp.ncbi.nlm.nih.gov/pubchem/Compound/Extras/CID-InChI-Key.gz>
 fn test_pubchem_validation() {
-    let file_path = Path::new(PUBCHEM_FILE);
+    let override_path = std::env::var_os("PUBCHEM_FILE");
+    let file_path = override_path.as_deref().map_or(Path::new(PUBCHEM_FILE), Path::new);
 
-    let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
-    rt.block_on(ensure_pubchem_file(file_path))
-        .expect("Failed to ensure PubChem file is available");
+    if override_path.is_some() {
+        assert!(file_path.exists(), "PUBCHEM_FILE {} does not exist", file_path.display());
+    } else {
+        let rt = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
+        rt.block_on(ensure_pubchem_file(file_path))
+            .expect("Failed to ensure PubChem file is available");
+    }
 
     println!("Validating all PubChem InChI formulas...");
 
