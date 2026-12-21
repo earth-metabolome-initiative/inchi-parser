@@ -277,7 +277,7 @@ fn test_stereo_tetrahedral_ascorbic_acid() {
     assert_eq!(tet.components()[0][1].atom(), 4);
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Plus);
     let inverted_stereo_flag =
-        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
     assert_eq!(inverted_stereo_flag.values(), &[Some(0)]);
     let info = stereo.stereo_info().expect("stereo info sublayer should be present");
     assert_eq!(info.value(), 1);
@@ -310,7 +310,7 @@ fn test_stereo_multi_component_nickel_porphyrin() {
     assert_eq!(tet.components()[0][1].parity(), StereoParity::Minus);
     assert_eq!(tet.components()[1].len(), 0);
     let inverted_stereo_flag =
-        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
     assert_eq!(inverted_stereo_flag.values(), &[Some(0), None]);
 }
 
@@ -351,7 +351,7 @@ fn test_stereo_m_multi_digit_groups() {
     let inchi: InChI = "InChI=1S/2C20H24N2O2.H2O4S/c2*1-3-13-12-22-9-7-14(13)10-19(22)20(23)16-6-8-21-18-5-4-15(24-2)11-17(16)18;1-5(2,3)4/h2*3-6,8,11,13-14,19-20,23H,1,7,9-10,12H2,2H3;(H2,1,2,3,4)/t2*13-,14?,19+,20-;/m00./s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
     let inverted_stereo_flag =
-        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
     assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(0), None]);
 }
 
@@ -361,7 +361,7 @@ fn test_stereo_m_different_digits() {
     let inchi: InChI = "InChI=1S/C9H13NO3.C4H6O6/c1-10-5-9(13)6-2-3-7(11)8(12)4-6;5-1(3(7)8)2(6)4(9)10/h2-4,9-13H,5H2,1H3;1-2,5-6H,(H,7,8)(H,9,10)/t9-;1-,2-/m01/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
     let inverted_stereo_flag =
-        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
     assert_eq!(inverted_stereo_flag.values(), &[Some(0), Some(1)]);
 }
 
@@ -371,7 +371,7 @@ fn test_stereo_m_empty_first_group() {
     let inchi: InChI = "InChI=1S/C15H32N2.2C4H6O6/c1-16(12-6-7-13-16)10-4-3-5-11-17(2)14-8-9-15-17;2*5-1(3(7)8)2(6)4(9)10/h3-15H2,1-2H3;2*1-2,5-6H,(H,7,8)(H,9,10)/q+2;;/p-2/t;2*1-,2-/m.11/s1".parse().unwrap();
     let stereo = inchi.stereochemistry().expect("stereo layer should be present");
     let inverted_stereo_flag =
-        stereo.inverted_stereo_flag().expect("inverted_stereo_flag sublayer should be present");
+        stereo.inverted_stereo_flag().expect("Inverted stereo flag sublayer should be present");
     assert_eq!(inverted_stereo_flag.values(), &[None, Some(1), Some(1)]);
 }
 

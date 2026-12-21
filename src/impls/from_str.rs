@@ -24,30 +24,24 @@ use crate::{
 
 /// Parses a proton-only InChI (no chemical formula).
 ///
-/// After the `/` separator, the input starts with `p` and may optionally
-/// include an isotopic layer in the form `/i/hXY`.
+/// After the `/` separator, the input starts with `p` and may be followed by
+/// an isotopic layer with an empty body and a hydrogen isotope sublayer:
+/// `/i/hXY`.
 fn parse_proton_only<V: Version>(full: &str) -> Result<InChI<V>, Error<u16>> {
     let mut s = full;
     let proton = ProtonSublayer::try_build_layer(&mut s, ())?;
 
-    // Parse optional isotopic layer: only `/i/hXY` form is valid here
-    // (empty atom body + hydrogen isotope sublayer).
-    let isotopic = if s.starts_with(IsotopicLayer::PREFIX) {
-        // Consume the "i" segment
-        let (_, mut remainder) = s.split_once('/').unwrap_or((s, ""));
-
-        // Check for hydrogen isotope sublayer (/hD, /hT, /hH)
-        let hydrogens = if remainder.starts_with('h')
-            && remainder.as_bytes().get(1).is_some_and(|&b| b == b'D' || b == b'T' || b == b'H')
-        {
-            let (h_seg, rest) = remainder.split_once('/').unwrap_or((remainder, ""));
-            remainder = rest;
-            super::isotopic_layer::parse_h_isotope_segment(h_seg)?
-        } else {
-            Vec::new()
-        };
-
-        s = remainder;
+    let isotopic = if let Some(after_i) = s.strip_prefix(IsotopicLayer::PREFIX) {
+        let (body, rest) = after_i.split_once('/').unwrap_or((after_i, ""));
+        if !body.is_empty() {
+            return Err(Error::UnrecognizedLayerPrefix(IsotopicLayer::PREFIX));
+        }
+        let (h_seg, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let hydrogens = super::isotopic_layer::parse_h_isotope_segment(h_seg)?;
+        if hydrogens.is_empty() {
+            return Err(Error::UnrecognizedLayerPrefix(IsotopicLayer::PREFIX));
+        }
+        s = rest;
         Some(IsotopicLayer {
             components: alloc::vec![IsotopeComponent { atoms: Vec::new(), hydrogens }],
             stereochemistry: None,

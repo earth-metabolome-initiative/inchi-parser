@@ -115,7 +115,6 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
     let mut failure_count = 0u64;
     // (InChI, expected key, computed key)
     let mut mismatches: Vec<(String, String, String)> = Vec::new();
-    let mut mismatch_count = 0u64;
 
     for result in csv_reader.deserialize::<PubChemCompound>() {
         let compound = result?;
@@ -133,7 +132,6 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
             Ok(_) => match InChIKey::from_inchi(&compound.inchi) {
                 Ok(key) if key.as_str() == compound.inchi_key => {}
                 Ok(key) => {
-                    mismatch_count += 1;
                     mismatches.push((compound.inchi, compound.inchi_key, key.as_str().to_owned()));
                 }
                 Err(e) => record_failure(format!("InChIKey: {e}"), &compound.inchi),
@@ -184,9 +182,10 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
         println!("Wrote {} key mismatches to mismatched_inchi_keys.txt", mismatches.len());
     }
 
-    if failure_count > 0 || mismatch_count > 0 {
+    if failure_count > 0 || !mismatches.is_empty() {
         return Err(format!(
-            "{failure_count} parse failures, {mismatch_count} key mismatches out of {parsed_count} compounds"
+            "{failure_count} parse failures, {} key mismatches out of {parsed_count} compounds",
+            mismatches.len()
         )
         .into());
     }
