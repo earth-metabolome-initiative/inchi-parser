@@ -129,13 +129,19 @@ fn validate_pubchem_inchi(file_path: &Path) -> Result<(), Box<dyn std::error::Er
         };
 
         match compound.inchi.parse::<InChI>() {
-            Ok(_) => match InChIKey::from_inchi(&compound.inchi) {
-                Ok(key) if key.as_str() == compound.inchi_key => {}
-                Ok(key) => {
-                    mismatches.push((compound.inchi, compound.inchi_key, key.as_str().to_owned()));
+            Ok(_) => {
+                match InChIKey::from_inchi(&compound.inchi) {
+                    Ok(key) if key.as_str() == compound.inchi_key => {}
+                    Ok(key) => {
+                        mismatches.push((
+                            compound.inchi,
+                            compound.inchi_key,
+                            key.as_str().to_owned(),
+                        ));
+                    }
+                    Err(e) => record_failure(format!("InChIKey: {e}"), &compound.inchi),
                 }
-                Err(e) => record_failure(format!("InChIKey: {e}"), &compound.inchi),
-            },
+            }
             Err(e) => record_failure(e.to_string(), &compound.inchi),
         }
 

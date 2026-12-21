@@ -177,7 +177,8 @@ mod tests {
 
     #[test]
     fn test_two_components_second_empty() {
-        // h1H; → component[0] has immobile_hydrogens[0]=1; component[1] is empty
+        // h1H; → component[0] has immobile_hydrogens[0]=1; component[1] is
+        // empty
         let result = parse("h1H;", "CH4.C2H6").unwrap();
         assert_eq!(result.components.len(), 2);
         assert_eq!(result.components[0].immobile_hydrogens[0], 1);

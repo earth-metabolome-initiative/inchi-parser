@@ -11,8 +11,9 @@ use crate::{
 
 /// Parses a charge value from a character iterator.
 ///
-/// Expected formats: empty → 0 (callers that forbid it must check), `+N` → +N, `-N` → −N.
-/// InChI charges always carry an explicit sign; an explicit zero is rejected.
+/// Expected formats: empty → 0 (callers that forbid it must check), `+N` → +N,
+/// `-N` → −N. InChI charges always carry an explicit sign; an explicit zero is
+/// rejected.
 pub(crate) fn parse_charge(s: &str) -> Result<i16, Error<u16>> {
     if s.is_empty() {
         return Ok(0);

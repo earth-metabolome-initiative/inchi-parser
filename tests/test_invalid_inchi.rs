@@ -234,15 +234,16 @@ fn test_isotopic_stereo_out_of_order_rejected() {
 
 #[test]
 fn test_m_shorthand_rejected_in_plain_stereo_layer() {
-    // `m` only abbreviates "same as the plain Stereo layer"; the plain layer has
-    // nothing to copy.
+    // `m` only abbreviates "same as the plain Stereo layer"; the plain layer
+    // has nothing to copy.
     let inchi_str = "InChI=1S/C2H6O.C2H6O/c1-2-3;1-2-3/h3H,2H2,1H3;3H,2H2,1H3/t2-;m";
     assert!(matches!(inchi_str.parse::<InChI>(), Err(Error::InvalidStereoValue('m'))));
 }
 
 #[test]
 fn test_m_shorthand_rejected_without_plain_sublayer() {
-    // The plain Stereo layer has a `/t` but no `/b`, so a `/b` `m` copies nothing.
+    // The plain Stereo layer has a `/t` but no `/b`, so a `/b` `m` copies
+    // nothing.
     let inchi_str = "InChI=1S/C2H6O.C2H6O/c1-2-3;1-2-3/h3H,2H2,1H3;3H,2H2,1H3/t2-;/m0/s1/i3D;/bm;";
     assert!(matches!(inchi_str.parse::<InChI>(), Err(Error::InvalidStereoValue('m'))));
     // No plain Stereo layer at all.

@@ -17,8 +17,8 @@ pub(crate) struct MobileHydrogenGroup<Idx = u16> {
 
 /// Hydrogen data for one molecular component.
 ///
-/// `immobile_hydrogens[i]` is indexed by **0-based atom index** within this component.
-/// The value is the number of immobile hydrogens on atom `i`.
+/// `immobile_hydrogens[i]` is indexed by **0-based atom index** within this
+/// component. The value is the number of immobile hydrogens on atom `i`.
 /// `0` means "not mentioned in `/h`" — atoms with 0 H are absent from the
 /// layer.
 ///

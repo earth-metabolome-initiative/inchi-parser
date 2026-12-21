@@ -151,8 +151,8 @@ where
             return Some(Ok(HydrogenLayerSubTokens::Index(n)));
         }
 
-        // Handle 'H' (immobile hydrogen marker, always outside parentheses at this
-        // point)
+        // Handle 'H' (immobile hydrogen marker, always outside parentheses at
+        // this point)
         if let Some(true) = self.peek_is_hydrogen() {
             self.chars.next(); // consume 'H'
             let count = match try_fold_number::<u8, BaselineDigit, _>(&mut self.chars) {
