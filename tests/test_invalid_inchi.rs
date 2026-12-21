@@ -137,3 +137,12 @@ fn test_formula_more_components_than_h_layer() {
         "Should error when formula has more components than /h layer: {result:?}"
     );
 }
+
+#[test]
+fn test_zero_charge_and_proton_rejected() {
+    for body in ["/q+0", "/q-0", "/q;+0", "/p", "/p+0", "/p-0"] {
+        let s = format!("InChI=1S/ClH.Na/h1H;{body}");
+        let s = if body.starts_with("/q;") { s } else { s.replace("ClH.Na/h1H;", "O/h1H2") };
+        assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
+    }
+}

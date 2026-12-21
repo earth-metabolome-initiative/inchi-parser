@@ -633,3 +633,9 @@ fn test_normal_inchi_has_main_layer() {
     let inchi: InChI = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3".parse().unwrap();
     assert!(inchi.main_layer().is_some());
 }
+
+#[test]
+fn test_empty_q_part_means_zero_charge() {
+    let inchi: InChI = "InChI=1S/ClH.Na/h1H;/q;+1/p-1".parse().unwrap();
+    assert_eq!(inchi.charges(), Some([0i16, 1].as_slice()));
+}
