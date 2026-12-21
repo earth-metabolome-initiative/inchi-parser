@@ -169,7 +169,7 @@ impl FromStrWithContext for IsotopicLayer {
         if s.is_empty() {
             let components =
                 vec![IsotopeComponent { atoms: Vec::new(), hydrogens: shared_hydrogens }];
-            return Ok(IsotopicLayer { components });
+            return Ok(IsotopicLayer { components, stereochemistry: None });
         }
 
         let mut subformulas = formula.subformulas();
@@ -210,7 +210,7 @@ impl FromStrWithContext for IsotopicLayer {
             ));
         }
 
-        Ok(IsotopicLayer { components })
+        Ok(IsotopicLayer { components, stereochemistry: None })
     }
 }
 

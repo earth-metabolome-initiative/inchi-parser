@@ -644,3 +644,29 @@ fn test_empty_q_part_means_zero_charge() {
     let inchi: InChI = "InChI=1S/ClH.Na/h1H;/q;+1/p-1".parse().unwrap();
     assert_eq!(inchi.charges(), Some([0i16, 1].as_slice()));
 }
+
+const ISOTOPIC_STEREO_BASE: &str =
+    "InChI=1S/C9H18O/c1-5-7(2)8(3)6-9(4)10/h9-10H,5-6H2,1-4H3/b8-7-/t9-/m0/s1/i10D";
+
+#[test]
+fn test_isotopic_stereo_absent_when_isotopes_keep_stereo() {
+    let inchi: InChI = ISOTOPIC_STEREO_BASE.parse().unwrap();
+    let isotopic = inchi.isotopic().expect("isotopic layer should be present");
+    assert!(isotopic.stereochemistry().is_none());
+}
+
+#[test]
+fn test_isotopic_stereo_layer_exposed() {
+    // Made-up: isotopic stereo that differs from the plain stereo.
+    let inchi: InChI = format!("{ISOTOPIC_STEREO_BASE}/b8-7+/t9+/m1/s1").parse().unwrap();
+    let plain = inchi.stereochemistry().expect("plain stereo layer");
+    assert_eq!(plain.tetrahedral().unwrap().components()[0][0].parity(), StereoParity::Minus);
+    let stereo = inchi.isotopic().unwrap().stereochemistry().expect("isotopic stereo layer");
+    let bond = &stereo.double_bond().expect("isotopic /b").components()[0][0];
+    assert_eq!((bond.atom1(), bond.atom2(), bond.parity()), (7, 6, StereoParity::Plus));
+    let tet = stereo.tetrahedral().expect("isotopic /t");
+    assert_eq!(tet.components()[0][0].atom(), 8);
+    assert_eq!(tet.components()[0][0].parity(), StereoParity::Plus);
+    assert_eq!(stereo.inverted_stereo_flag().unwrap().values(), &[Some(1)]);
+    assert_eq!(stereo.stereo_info().unwrap().value(), 1);
+}
