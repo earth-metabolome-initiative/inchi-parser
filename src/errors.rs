@@ -41,6 +41,9 @@ pub enum Error<Idx> {
     /// Invalid charge value in the `/q` layer.
     #[error("Invalid charge value: '{0}'")]
     InvalidChargeValue(char),
+    /// The `/p` layer has an empty body.
+    #[error("Empty proton count in the /p layer")]
+    EmptyProtonCount,
     /// Invalid isotope specification in the `/i` layer.
     #[error("Invalid isotope value: '{0}'")]
     InvalidIsotopeValue(char),

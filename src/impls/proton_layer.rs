@@ -18,6 +18,9 @@ impl FromStrWithContext for ProtonSublayer {
         _context: Self::Context<'_>,
     ) -> Result<Self, Error<Self::Idx>> {
         let s = input.strip_prefix(Self::PREFIX).ok_or(Error::WrongPrefix)?;
+        if s.is_empty() {
+            return Err(Error::EmptyProtonCount);
+        }
         let proton_count = parse_charge(s)?;
         Ok(ProtonSublayer { proton_count })
     }
@@ -60,9 +63,10 @@ mod tests {
     }
 
     #[test]
-    fn test_empty_body_implies_zero() {
-        let result = parse("p").unwrap();
-        assert_eq!(result.proton_count, 0);
+    fn test_empty_body_rejected() {
+        assert!(matches!(parse("p").unwrap_err(), Error::EmptyProtonCount));
+        assert!(matches!(parse("p+0").unwrap_err(), Error::InvalidChargeValue(_)));
+        assert!(matches!(parse("p-0").unwrap_err(), Error::InvalidChargeValue(_)));
     }
 
     #[test]

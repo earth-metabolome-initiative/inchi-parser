@@ -194,3 +194,12 @@ fn test_trailing_slash_is_rejected() {
 fn test_proton_only_still_parses() {
     assert!("InChI=1S/p+1".parse::<InChI>().is_ok());
 }
+
+#[test]
+fn test_zero_charge_and_proton_rejected() {
+    for body in ["/q+0", "/q-0", "/q;+0", "/p", "/p+0", "/p-0"] {
+        let s = format!("InChI=1S/ClH.Na/h1H;{body}");
+        let s = if body.starts_with("/q;") { s } else { s.replace("ClH.Na/h1H;", "O/h1H2") };
+        assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
+    }
+}
