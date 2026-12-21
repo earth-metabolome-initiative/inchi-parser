@@ -66,3 +66,20 @@ fn inchi_key_round_trips_through_display_and_as_str() -> Result<(), InChIKeyErro
     assert_eq!(key.to_string(), caffeine);
     Ok(())
 }
+
+const CAFFEINE: &str = "InChI=1S/C8H10N4O2/c1-10-4-9-6-5(10)7(13)12(3)8(14)11(6)2/h4H,1-3H3";
+
+#[test]
+fn caffeine_key_from_inchi() {
+    let key = InChIKey::from_inchi(CAFFEINE).unwrap();
+    assert_eq!(key.as_str(), "RYYVLZVUVIJVGH-UHFFFAOYSA-N");
+    assert_eq!(key.skeleton_block(), "RYYVLZVUVIJVGH");
+    assert_eq!(key.stereo_isotope_block(), "UHFFFAOY");
+}
+
+#[test]
+fn unparsable_text_returns_the_parse_error() {
+    let text = "InChI=1S/C8H10N4O2/c1-10-4-9-6-5(10)7(13)12(3)8(14)11(6)2/h4H,1-3H3 ";
+    let expected = text.parse::<inchi_parser::inchi::InChI>().unwrap_err();
+    assert_eq!(InChIKey::from_inchi(text).unwrap_err(), expected);
+}
