@@ -158,7 +158,7 @@ impl StereochemistryLayer {
         self.tetrahedral.as_ref()
     }
 
-    /// Returns the inverted_stereo_flag/mirror sublayer, if present.
+    /// Returns the **Inverted stereo flag** sublayer (`/m`), if present.
     #[must_use]
     pub fn inverted_stereo_flag(&self) -> Option<&InvertedStereoFlagSublayer> {
         self.inverted_stereo_flag.as_ref()

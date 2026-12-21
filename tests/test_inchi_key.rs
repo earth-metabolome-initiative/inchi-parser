@@ -107,6 +107,8 @@ const INCHI_TO_KEY: &[(&str, &str)] = &[
     ("InChI=1S/ClH.Na/h1H;/q;+1/p-1", "FAPWRFPIFSIZLT-UHFFFAOYSA-M"),
     // Proton only: no `/` before `p`, so no flag is split off.
     ("InChI=1S/p+1", "GPRLSGONYQIRFK-UHFFFAOYSA-N"),
+    // Deuteron: isotopic layer with an empty body.
+    ("InChI=1S/p+1/i/hD", "GPRLSGONYQIRFK-DYCDLGHISA-N"),
 ];
 
 #[test]

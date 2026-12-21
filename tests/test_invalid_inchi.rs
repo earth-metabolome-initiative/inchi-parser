@@ -197,9 +197,28 @@ fn test_proton_only_still_parses() {
 
 #[test]
 fn test_zero_charge_and_proton_rejected() {
-    for body in ["/q+0", "/q-0", "/q;+0", "/p", "/p+0", "/p-0"] {
-        let s = format!("InChI=1S/ClH.Na/h1H;{body}");
-        let s = if body.starts_with("/q;") { s } else { s.replace("ClH.Na/h1H;", "O/h1H2") };
+    for s in [
+        "InChI=1S/O/h1H2/q+0",
+        "InChI=1S/O/h1H2/q-0",
+        "InChI=1S/ClH.Na/h1H;/q;+0",
+        "InChI=1S/O/h1H2/p",
+        "InChI=1S/O/h1H2/p+0",
+        "InChI=1S/O/h1H2/p-0",
+    ] {
+        assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
+    }
+}
+
+#[test]
+fn test_all_empty_charge_parts_rejected() {
+    for s in ["InChI=1S/O/h1H2/q", "InChI=1S/ClH.Na/h1H;/q;", "InChI=1S/ClH.Na/h1H;/q"] {
+        assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
+    }
+}
+
+#[test]
+fn test_proton_only_isotopic_body_rejected() {
+    for s in ["InChI=1S/p+1/i1+1/hD", "InChI=1S/p+1/ixyz", "InChI=1S/p+1/i", "InChI=1S/p+1/i/"] {
         assert!(s.parse::<InChI>().is_err(), "{s} should be rejected");
     }
 }
